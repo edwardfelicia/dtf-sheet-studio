@@ -1,43 +1,226 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#111827"><title>DTF Sheet Studio — Free Gang Sheet Builder</title><link rel="manifest" href="./manifest.webmanifest">
-<style>
-:root{font:14px system-ui,-apple-system,sans-serif;color:#edf1ff;background:#0c1020}*{box-sizing:border-box}body{margin:0}.app{max-width:1400px;margin:auto;padding:16px}header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}h1{font-size:23px;margin:0}h2{font-size:15px;margin:0 0 12px}p,small{color:#aeb8d3}p{margin:5px 0}.pill{background:#154236;color:#a3f3d5;border-radius:30px;padding:8px 12px}.layout{display:grid;grid-template-columns:280px minmax(260px,1fr) 270px;gap:14px;align-items:start}.panel,.preview{background:#171e31;border:1px solid #2d3953;border-radius:16px;padding:15px}.field{display:block;color:#c7d1e8;font-size:12px;margin:12px 0 5px;font-weight:600}.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}input[type=number],select{width:100%;background:#0d1425;color:#fff;border:1px solid #3a4867;border-radius:9px;padding:10px;min-width:0}button,.filebutton{font:inherit;font-weight:600;color:#edf1ff;background:#25324e;border:1px solid #435271;border-radius:9px;min-height:40px;padding:9px 10px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}button:disabled{opacity:.5;cursor:wait}.primary{background:#7258eb}.success{background:#09765d}.full{width:100%}.row{display:flex;gap:7px;flex-wrap:wrap}.hint{font-size:12px;line-height:1.55;color:#abb6d2}.sep{border-top:1px solid #303d56;margin:16px 0}.sheetwrap{min-height:460px;padding:18px;display:flex;align-items:center;justify-content:center;overflow:auto;background:#101729;border-radius:12px}.sheet{position:relative;flex-shrink:0;background-color:#fff;background-image:repeating-conic-gradient(#e4e5eb 0 25%,#fff 0 50%);background-size:16px 16px;touch-action:none;box-shadow:0 10px 45px #0008}.art{position:absolute;cursor:grab;touch-action:none;outline:1px dashed #64748b}.art.active{outline:2px solid #7348ff;box-shadow:0 0 0 2px #fff}.art img{height:100%;width:100%;pointer-events:none}.listitem{display:flex;gap:9px;align-items:center;border:1px solid #36445e;border-radius:9px;margin:6px 0;padding:7px;cursor:pointer;overflow:hidden}.listitem.active{border-color:#a18cfa}.thumb{width:45px;height:45px;object-fit:contain;background:repeating-conic-gradient(#ddd 0 25%,white 0 50%) 50%/12px 12px}.filename{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:170px}.message{background:#25314a;padding:10px;margin-top:12px;border-radius:9px;font-size:12px;line-height:1.5}.warn{background:#514027;color:#ffdea6}.ok{background:#16473d;color:#b1f8df}.stats{display:flex;justify-content:space-between;gap:8px;margin-top:12px}.stats b{display:block;font-size:17px}input[type=file]{display:none}[hidden]{display:none!important}footer{text-align:center;color:#899bb7;font-size:12px;padding:20px}@media(max-width:1020px){.layout{grid-template-columns:260px 1fr}.right{grid-column:1/-1}}@media(max-width:700px){.layout{display:flex;flex-direction:column}.panel,.preview{width:100%}.sheetwrap{min-height:360px}.app{padding:10px}h1{font-size:20px}}
-</style></head><body><main class="app"><header><div><h1>▦ DTF Sheet Studio</h1><p>Arrange your designs for printing — no Photoshop needed.</p></div><span class="pill">Free · Phone & PC · Private</span></header><div class="layout">
-<section class="panel"><h2>1. Set up your sheet</h2><label class="field" for="preset">Printer size</label><select id="preset"><option value="22,39">22 × 39 inches (approximately 1 meter)</option><option value="22,40">22 × 40 inches</option><option value="custom">Custom</option></select>
-<div class="two"><div><label class="field" for="sheetW">Width (in)</label><input id="sheetW" type="number" value="22" min="1" max="100" step=".1"></div><div><label class="field" for="sheetH">Length (in)</label><input id="sheetH" type="number" value="39" min="1" max="160" step=".1"></div></div>
-<div class="two"><div><label class="field" for="margin">Margin (in)</label><input id="margin" type="number" value=".25" min="0" step=".05"></div><div><label class="field" for="gap">Spacing (in)</label><input id="gap" type="number" value=".15" min="0" step=".05"></div></div><label class="field" for="dpi">Export resolution</label><select id="dpi"><option value="300">300 PPI (large file)</option><option value="150">150 PPI (test)</option></select>
-<p class="hint">Verify exact size, margins, format and color requirements with your print shop first.</p><div class="sep"></div><h2>2. Add designs</h2><label class="filebutton primary full" for="upload">＋ Upload PNG, JPG, WebP</label><input id="upload" type="file" multiple accept="image/png,image/jpeg,image/webp"><p class="hint">Transparent PNG is recommended. This app does not remove backgrounds.</p><div id="library"><p class="hint">Upload artwork to begin.</p></div><div class="row"><button id="auto">✦ Auto-arrange</button><button id="clear">Clear all</button></div></section>
-<section class="preview"><div style="display:flex;justify-content:space-between;gap:9px;align-items:center"><div><b>Sheet preview</b><p id="dimensions">22 × 39 inches</p></div><span class="pill" id="count">0 designs</span></div><div class="sheetwrap" id="wrap"><div class="sheet" id="sheet"></div></div><div class="stats"><div><small>Placed area*</small><b id="coverage">0%</b></div><div><small>Export dimensions</small><b id="pixels">6600 × 11700 px</b></div></div><p class="hint">Tap a design to select it. Drag to reposition. *Placed area counts image rectangles, not ink, and may double-count overlap.</p></section>
-<section class="panel right"><h2>3. Edit selected design</h2><div id="noSelection" class="hint">Select an uploaded design first.</div><div id="controls" hidden><b id="itemName"></b><div class="two"><div><label class="field" for="artW">Width (in)</label><input id="artW" type="number" min=".1" step=".1"></div><div><label class="field" for="artH">Height (in)</label><input id="artH" type="number" min=".1" step=".1"></div></div><div class="two"><div><label class="field" for="artX">Left (in)</label><input id="artX" type="number" step=".1"></div><div><label class="field" for="artY">Top (in)</label><input id="artY" type="number" step=".1"></div></div><label class="field" for="copies">Extra copies</label><div class="row"><input id="copies" type="number" min="1" max="50" value="1" style="width:66px"><button id="duplicate">Duplicate</button><button id="remove">Remove</button></div><div id="quality" class="message"></div></div><div class="sep"></div><h2>4. Download</h2><button class="success full" id="export">↓ Export transparent PNG</button><p class="hint">Large 300-PPI exports can exceed mobile memory. Use PC for full-sized printing files.</p><button class="full" id="save">↓ Save editable project (.json)</button><div style="height:9px"></div><label for="project" class="filebutton full">↑ Open saved project</label><input id="project" type="file" accept=".json,application/json"><div class="message" id="message">Production warning: test with your DTF printer before taking paid orders.</div></section></div><footer>No account or uploads to our server. Your art stays in this browser. MIT open source. Not affiliated with any printing shop.</footer></main>
-<script>
-(()=>{'use strict';
-const $=x=>document.getElementById(x), n=x=>Number($(x).value), rd=x=>Math.round(x*100)/100;
-const st={items:[],selected:null,seq:0};let scale=10;
-const dims=()=>({w:n('sheetW'),h:n('sheetH'),m:n('margin'),g:n('gap')});
-const valid=()=>{const {w,h,m,g}=dims();return [w,h,m,g].every(Number.isFinite)&&w>0&&h>0&&w<=100&&h<=160&&m>=0&&g>=0&&m*2<w&&m*2<h};
-const current=()=>st.items.find(x=>x.id===st.selected);
-const warn=(s,bad=true)=>{$('message').textContent=s;$('message').className='message '+(bad?'warn':'ok')};
-const outside=i=>{const {w,h,m}=dims();return i.x<m-.001||i.y<m-.001||i.x+i.w>w-m+.001||i.y+i.h>h-m+.001};
-const overlapping=()=>{for(let a=0;a<st.items.length;a++)for(let b=a+1;b<st.items.length;b++){let x=st.items[a],y=st.items[b];if(x.x<y.x+y.w&&x.x+x.w>y.x&&x.y<y.y+y.h&&x.y+x.h>y.y)return true}return false};
-function resize(){if(!valid()){warn('Sheet dimensions or margin are invalid.');return}const {w,h}=dims(),box=$('wrap');scale=Math.max(1,Math.min((box.clientWidth-42)/w,Math.min(660,Math.max(280,innerHeight*.67))/h,22));$('sheet').style.width=w*scale+'px';$('sheet').style.height=h*scale+'px';$('dimensions').textContent=w+' × '+h+' inches';$('pixels').textContent=Math.round(w*n('dpi'))+' × '+Math.round(h*n('dpi'))+' px';refresh()}
-function draw(){const root=$('sheet');root.replaceChildren();for(const it of st.items){const el=document.createElement('div');el.className='art'+(it.id===st.selected?' active':'');el.style.cssText='left:'+it.x*scale+'px;top:'+it.y*scale+'px;width:'+it.w*scale+'px;height:'+it.h*scale+'px';const img=new Image();img.src=it.src;img.draggable=false;el.append(img);el.addEventListener('pointerdown',e=>{e.preventDefault();st.selected=it.id;refresh();const node=[...root.children].find(v=>v.dataset.id===String(it.id));if(!node)return;node.setPointerCapture(e.pointerId);const ox=it.x,oy=it.y,sx=e.clientX,sy=e.clientY;const move=ev=>{it.x=rd(ox+(ev.clientX-sx)/scale);it.y=rd(oy+(ev.clientY-sy)/scale);node.style.left=it.x*scale+'px';node.style.top=it.y*scale+'px';fields()};const done=()=>{node.removeEventListener('pointermove',move);node.removeEventListener('pointerup',done);node.removeEventListener('pointercancel',done);refresh()};node.addEventListener('pointermove',move);node.addEventListener('pointerup',done);node.addEventListener('pointercancel',done)});el.dataset.id=it.id;root.append(el)}
-const {w,h}=dims();$('count').textContent=st.items.length+' placements';$('coverage').textContent=Math.round(st.items.reduce((a,i)=>a+i.w*i.h,0)/(w*h)*100)+'%'}
-function list(){const root=$('library');root.replaceChildren();if(!st.items.length){const p=document.createElement('p');p.className='hint';p.textContent='Upload artwork to begin.';root.append(p);return}for(const it of st.items){const div=document.createElement('div');div.className='listitem'+(it.id===st.selected?' active':'');const img=new Image();img.className='thumb';img.src=it.src;const info=document.createElement('div');const name=document.createElement('b');name.className='filename';name.style.display='block';name.textContent=it.name;const meta=document.createElement('small');meta.textContent=rd(it.w)+' × '+rd(it.h)+' in';info.append(name,meta);div.append(img,info);div.onclick=()=>{st.selected=it.id;refresh()};root.append(div)}}
-function fields(){const it=current();$('noSelection').hidden=!!it;$('controls').hidden=!it;if(!it)return;$('itemName').textContent=it.name;for(const [id,key] of [['artW','w'],['artH','h'],['artX','x'],['artY','y']])$(id).value=rd(it[key]);const ppi=Math.min(it.pixelW/it.w,it.pixelH/it.h);$('quality').className='message '+(ppi<150||outside(it)?'warn':'ok');$('quality').textContent='Source '+it.pixelW+' × '+it.pixelH+' px · approximately '+Math.floor(ppi)+' PPI at print size.'+(ppi<150?' Low resolution.':'')+(outside(it)?' Outside safe margins.':'')}
-function refresh(){draw();list();fields()}
-function arrange(){if(!valid()){warn('Invalid sheet dimensions.');return}const {w,h,m,g}=dims();let x=m,y=m,row=0,overflow=0;for(const it of st.items){if(it.w>w-2*m){let ratio=(w-2*m)/it.w;it.w=rd(it.w*ratio);it.h=rd(it.h*ratio)}if(x+it.w>w-m+.001){x=m;y+=row+g;row=0}it.x=rd(x);it.y=rd(y);x+=it.w+g;row=Math.max(row,it.h);if(it.y+it.h>h-m+.001)overflow++}refresh();warn(overflow?overflow+' design(s) exceed sheet boundaries. Resize or remove artwork.':'Auto-arranged. Check design sizes, overlaps and safe margins.',!!overflow)}
-function readImage(file){return new Promise((resolve,reject)=>{const fr=new FileReader();fr.onerror=()=>reject(Error('Read failed'));fr.onload=()=>{let im=new Image();im.onload=()=>resolve({src:fr.result,pixelW:im.naturalWidth,pixelH:im.naturalHeight});im.onerror=()=>reject(Error('Invalid image'));im.src=fr.result};fr.readAsDataURL(file)})}
-$('upload').onchange=async e=>{const files=[...e.target.files];e.target.value='';for(const file of files){if(!/^image\/(png|jpeg|webp)$/.test(file.type))continue;try{const img=await readImage(file),w=Math.min(6,dims().w-2*dims().m),h=w*img.pixelH/img.pixelW;const it={id:++st.seq,name:file.name,...img,w:rd(w),h:rd(h),x:dims().m,y:dims().m};st.items.push(it);st.selected=it.id}catch(err){warn('Cannot load '+file.name+': '+err.message)}}arrange();resize()};
-$('auto').onclick=arrange;$('clear').onclick=()=>{if(st.items.length&&confirm('Remove all artwork?')){st.items=[];st.selected=null;refresh()}};
-$('duplicate').onclick=()=>{const it=current();if(!it)return;const count=Math.min(50,Math.max(1,Math.floor(n('copies')||1)));for(let j=0;j<count;j++)st.items.push({...it,id:++st.seq});arrange()};
-$('remove').onclick=()=>{st.items=st.items.filter(i=>i.id!==st.selected);st.selected=st.items[0]?.id??null;refresh()};
-for(const [id,key] of [['artW','w'],['artH','h'],['artX','x'],['artY','y']])$(id).onchange=()=>{const it=current(),v=n(id);if(!it||!Number.isFinite(v)||(['w','h'].includes(key)&&v<=0))return;if(key==='w')it.h=rd(it.h*v/it.w);if(key==='h')it.w=rd(it.w*v/it.h);it[key]=rd(v);refresh()};
-for(const id of ['sheetW','sheetH','margin','gap','dpi'])$(id).onchange=resize;
-$('preset').onchange=e=>{if(e.target.value==='custom')return;const [w,h]=e.target.value.split(',');$('sheetW').value=w;$('sheetH').value=h;resize()};
-function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),20000)}
-$('export').onclick=async()=>{if(!valid()||!st.items.length){warn('Add artwork and choose valid dimensions.');return}if(st.items.some(outside)&&!confirm('Some designs are outside safe margins. Export anyway?'))return;if(overlapping()&&!confirm('Some artwork rectangles overlap. Export anyway?'))return;const {w,h}=dims(),ppi=n('dpi'),pw=Math.round(w*ppi),ph=Math.round(h*ppi);if(pw*ph>45000000&&!confirm('Very large export ('+pw+' × '+ph+' pixels). Mobile devices may run out of memory. Continue?'))return;const btn=$('export');btn.disabled=true;btn.textContent='Exporting...';try{const canvas=document.createElement('canvas');canvas.width=pw;canvas.height=ph;const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas unavailable');for(const it of st.items){const img=new Image();img.src=it.src;await img.decode();ctx.drawImage(img,Math.round(it.x*ppi),Math.round(it.y*ppi),Math.round(it.w*ppi),Math.round(it.h*ppi))}const blob=await new Promise((ok,no)=>canvas.toBlob(b=>b?ok(b):no(Error('PNG creation failed')),'image/png'));download(blob,'dtf-sheet-'+w+'x'+h+'in-'+ppi+'ppi.png');warn('Export downloaded. Confirm final physical dimensions and requirements with the print shop.',false)}catch(err){warn('Export failed: '+err.message+'. Try PC or 150 PPI.')}finally{btn.disabled=false;btn.textContent='↓ Export transparent PNG'}};
-$('save').onclick=()=>{if(!st.items.length){warn('Add artwork before saving.');return}download(new Blob([JSON.stringify({version:1,sheet:{...dims(),dpi:n('dpi')},items:st.items})],{type:'application/json'}),'dtf-sheet-project.json');warn('Editable project downloaded.',false)};
-$('project').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{if(f.size>100*1024*1024)throw Error('Project too large');const data=JSON.parse(await f.text());if(data.version!==1||!Array.isArray(data.items)||data.items.length>500||!data.sheet)throw Error('Unsupported project');const sh=data.sheet;if(![sh.w,sh.h,sh.m,sh.g,sh.dpi].every(Number.isFinite))throw Error('Invalid sheet');for(const i of data.items)if(typeof i.name!=='string'||typeof i.src!=='string'||!/^data:image\/(png|jpeg|webp);base64,/.test(i.src)||!['w','h','x','y','pixelW','pixelH'].every(k=>Number.isFinite(i[k]))||i.w<=0||i.h<=0)throw Error('Invalid image entry');$('sheetW').value=sh.w;$('sheetH').value=sh.h;$('margin').value=sh.m;$('gap').value=sh.g;$('dpi').value=[150,300].includes(sh.dpi)?sh.dpi:300;if(!valid())throw Error('Invalid sheet dimensions');st.items=data.items.map(i=>({...i,id:++st.seq}));st.selected=st.items[0]?.id??null;$('preset').value='custom';resize();warn('Project restored.',false)}catch(err){warn('Could not open project: '+err.message)}};
-addEventListener('resize',resize);if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});resize();
-})();
-</script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101827">
+  <meta name="description" content="A free and private DTF gang-sheet builder. Keep shirt fronts and backs paired, minimize wasted film, estimate costs, and export transparent PNGs.">
+  <title>DTF Sheet Studio | Free Gang Sheet & Profit Planner</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div class="app">
+  <header class="masthead">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">▦</div>
+      <div><h1>DTF Sheet Studio <span style="font-size:11px;color:#86d4c6;vertical-align:middle">v2</span></h1>
+        <p class="tagline">Front + back layouts · maximize each 1-meter sheet · know your profit</p></div>
+    </div>
+    <div class="top-actions">
+      <span class="secure">● No login · Local & private</span>
+      <button id="saveNow" title="Save this project on this device">Save on device</button>
+      <button id="downloadBackup" class="positive" title="Download a project backup to transfer between devices">↓ Project backup</button>
+    </div>
+  </header>
+
+  <div class="appgrid">
+    <aside class="sidebar column" aria-label="Order and printer settings">
+      <section class="panel">
+        <div class="panel-title"><h2>Order workspace</h2><span class="chip">01</span></div>
+        <div class="field"><label for="projectName">Order / project name</label><input id="projectName" maxlength="140" placeholder="My shirt order"></div>
+        <div class="row wrap"><button id="newOrder">＋ New order</button><button id="loadDemo" class="quiet">Try demo</button></div>
+        <p class="help" style="margin-top:9px" id="saveState">Your designs stay in this browser.</p>
+        <div class="rule"></div>
+        <div class="field"><label for="savedOrders">Orders saved on this device</label><select id="savedOrders"><option value="">Choose saved order</option></select></div>
+        <div class="row wrap"><button id="loadSaved">Open saved</button><button id="deleteSaved" class="danger quiet">Delete copy</button></div>
+        <div class="rule"></div>
+        <label for="importBackup" class="file-btn full">↑ Import project backup (.json)</label>
+        <input type="file" id="importBackup" accept=".json,application/json">
+        <p class="help" style="margin-top:9px">Move between phone and PC using <b>Project backup</b>, then Import on the other device. No cloud account is needed.</p>
+      </section>
+
+      <section class="panel">
+        <div class="panel-title"><h2>Printer sheet settings</h2><span class="chip">02</span></div>
+        <div class="field"><label for="sheetPreset">DTF sheet format</label><select id="sheetPreset">
+          <option value="22,39">22 × 39 inches · 1 meter approx.</option>
+          <option value="22,40">22 × 40 inches</option>
+          <option value="custom">Custom size</option>
+        </select></div>
+        <div class="twofields">
+          <div class="field"><label for="sheetW">Width (inches)</label><input id="sheetW" type="number" min="1" max="100" step="0.1" value="22"></div>
+          <div class="field"><label for="sheetH">Length (inches)</label><input id="sheetH" type="number" min="1" max="160" step="0.1" value="39"></div>
+          <div class="field"><label for="margin">Safe margin (in)</label><input id="margin" type="number" min="0" max="10" step=".05" value=".25"></div>
+          <div class="field"><label for="gap">Cutting gap (in)</label><input id="gap" type="number" min="0" max="5" step=".01" value=".18"></div>
+        </div>
+        <div class="field"><label for="ppi">Print export resolution</label><select id="ppi">
+          <option value="300">300 PPI — production size</option>
+          <option value="150">150 PPI — lower resolution</option>
+        </select></div>
+        <label class="row" for="allowRotate" style="margin:6px 0 13px"><input id="allowRotate" type="checkbox" checked><span style="font-size:12px">Allow 90° rotation to fit more</span></label>
+        <p class="help">Ask your DTF shop for the exact sheet dimensions, safe area, color profile, PNG acceptance, and whether their RIP handles mirroring. Rotation does <b>not</b> mirror artwork.</p>
+      </section>
+
+      <section class="panel">
+        <div class="panel-title"><h2>Production costs</h2><span class="chip">03</span></div>
+        <p class="help" style="margin-bottom:10px">Enter your real amounts (₱). These are editable example values.</p>
+        <div class="field"><label for="sheetCost">Print cost per 1-meter sheet (₱)</label><input id="sheetCost" type="number" min="0" step="1" value="180"></div>
+        <div class="twofields">
+          <div class="field"><label for="sellingPrice">Selling price / shirt</label><input id="sellingPrice" type="number" min="0" step="1" value="350"></div>
+          <div class="field"><label for="shirtCost">Blank shirt / shirt</label><input id="shirtCost" type="number" min="0" step="1" value="100"></div>
+          <div class="field"><label for="pressCost">Press labor / shirt</label><input id="pressCost" type="number" min="0" step="1" value="15"></div>
+          <div class="field"><label for="extrasCost">Other costs / shirt</label><input id="extrasCost" type="number" min="0" step="1" value="5"></div>
+        </div>
+        <div class="field"><label for="previousLayoutFee">Old layout fee per design (₱)</label><input id="previousLayoutFee" type="number" min="0" step="1" value="100"></div>
+        <p class="help">These costs estimate gross profit, not guaranteed take-home income. Enter your own prices for accurate estimates.</p>
+      </section>
+    </aside>
+
+    <main class="workspace column">
+      <section class="panel" id="bundleEditor">
+        <div class="panel-headerline">
+          <div><div class="step">Step 1 · Upload designs and count shirts</div><h2 id="editHeading" style="margin-top:4px">Create shirt design set</h2></div>
+          <span class="chip good">Front + back paired automatically</span>
+        </div>
+        <form id="designForm">
+          <div class="twofields">
+            <div class="field"><label for="bundleName">Design / shirt name</label><input id="bundleName" required maxlength="120" placeholder="Example: ATF13 black shirt"></div>
+            <div class="field"><label for="bundleQty">How many complete shirts?</label><input id="bundleQty" required type="number" min="1" max="200" step="1" value="3"></div>
+            <div class="field"><label for="bundlePrice">Selling price / shirt (₱)</label><input id="bundlePrice" required type="number" min="0" step="1" value="350"></div>
+            <div class="field"><label for="bundleShirtCost">Blank shirt cost / shirt (₱)</label><input id="bundleShirtCost" required type="number" min="0" step="1" value="100"></div>
+          </div>
+          <div class="artfields">
+            <div class="art-block">
+              <div class="row between"><h3>Front print</h3><label class="row small" for="include-front"><input id="include-front" type="checkbox" checked> Include</label></div>
+              <div class="image-input" id="box-front"><label for="file-front">＋ Choose front PNG / JPG / WebP</label><div id="preview-front"><span class="hint">Tap to choose image</span></div></div>
+              <input id="file-front" type="file" accept="image/png,image/jpeg,image/webp">
+              <div class="field"><label for="width-front">Visible print width (inches)</label><input id="width-front" type="number" min=".1" max="80" step=".1" value="4"></div>
+              <label class="row small" for="trim-front"><input id="trim-front" type="checkbox" checked> Trim empty transparent edges</label>
+            </div>
+            <div class="art-block">
+              <div class="row between"><h3>Back print</h3><label class="row small" for="include-back"><input id="include-back" type="checkbox" checked> Include</label></div>
+              <div class="image-input" id="box-back"><label for="file-back">＋ Choose back PNG / JPG / WebP</label><div id="preview-back"><span class="hint">Tap to choose image</span></div></div>
+              <input id="file-back" type="file" accept="image/png,image/jpeg,image/webp">
+              <div class="field"><label for="width-back">Visible print width (inches)</label><input id="width-back" type="number" min=".1" max="80" step=".1" value="11"></div>
+              <label class="row small" for="trim-back"><input id="trim-back" type="checkbox" checked> Trim empty transparent edges</label>
+            </div>
+          </div>
+          <details style="margin-top:12px"><summary>Optional sleeve print or label artwork</summary>
+            <div class="artfields">
+              <div class="art-block">
+                <div class="row between"><h3>Sleeve print</h3><label class="row small" for="include-sleeve"><input id="include-sleeve" type="checkbox"> Include</label></div>
+                <div class="image-input" id="box-sleeve"><label for="file-sleeve">＋ Upload sleeve artwork</label><div id="preview-sleeve"><span class="hint">Tap to choose image</span></div></div>
+                <input id="file-sleeve" type="file" accept="image/png,image/jpeg,image/webp">
+                <div class="field"><label for="width-sleeve">Visible width (inches)</label><input id="width-sleeve" type="number" min=".1" max="80" step=".1" value="3"></div>
+                <label class="row small" for="trim-sleeve"><input id="trim-sleeve" type="checkbox" checked> Trim transparent edges</label>
+              </div>
+              <div class="art-block">
+                <div class="row between"><h3>Neck / care label</h3><label class="row small" for="include-label"><input id="include-label" type="checkbox"> Include</label></div>
+                <div class="image-input" id="box-label"><label for="file-label">＋ Upload label artwork</label><div id="preview-label"><span class="hint">Tap to choose image</span></div></div>
+                <input id="file-label" type="file" accept="image/png,image/jpeg,image/webp">
+                <div class="field"><label for="width-label">Visible width (inches)</label><input id="width-label" type="number" min=".1" max="80" step=".1" value="2"></div>
+                <label class="row small" for="trim-label"><input id="trim-label" type="checkbox" checked> Trim transparent edges</label>
+              </div>
+            </div>
+          </details>
+          <p class="help" style="margin:11px 0">Only upload artwork you have permission to print. Transparent PNG works best. A solid black / colored background will also print; the app cannot remove it automatically.</p>
+          <div class="row wrap"><button type="submit" class="primary" id="editSubmit">＋ Add set to order</button><button type="button" class="quiet" id="cancelEdit" hidden>Cancel edit</button></div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="panel-headerline"><div><div class="step">Your print order</div><h2 style="margin-top:4px">Design sets and quantities</h2></div><span class="chip">Each shirt stays complete</span></div>
+        <div id="bundleList" class="bundle-list"></div>
+        <div id="emptyHint" class="alert" style="margin-top:9px">Start with one front and one back design, then select how many matching shirts you need. The app places the complete pairs together.</div>
+      </section>
+
+      <section class="panel" id="layoutPanel">
+        <div class="panel-headerline">
+          <div><div class="step">Step 2 · Optimize the film</div><h2 style="margin-top:4px">Smart 1-meter layouts</h2><p id="planIntro" class="help" style="margin-top:5px"></p></div>
+          <button class="primary" id="autoArrange">✦ Re-optimize</button>
+        </div>
+        <div id="planOptions" class="plan-options"></div>
+        <div class="editor">
+          <div class="pager"><button id="pagePrev" aria-label="Previous sheet">‹ Previous</button><strong id="sheetCounter">No sheet yet</strong><button id="pageNext" aria-label="Next sheet">Next ›</button></div>
+          <div class="paper-viewport" id="paperViewport" style="margin-top:11px">
+            <canvas id="sheetCanvas" tabindex="0" aria-label="DTF print-sheet editor; select and drag a print, or use keyboard arrows"></canvas>
+          </div>
+          <p class="sheet-label" id="sheetDimensions">22 × 39 in · 300 PPI</p>
+          <p class="sheet-label" id="pixels"></p>
+          <p class="sheet-label" id="pieceCount"></p>
+          <div class="metric-grid" style="margin-top:11px"><div class="metric"><small>Visible rectangle coverage</small><b id="coverageSheet">—</b></div><div class="metric"><small>Occupied sheet length</small><b id="lengthSheet">—</b></div></div>
+        </div>
+        <p class="help" style="margin-top:10px">Tap or click an image to move it. Gaps represent cutting clearance. The preview is illustrative; export uses the true physical dimensions and a transparent background.</p>
+        <div id="selectedEmpty" class="alert">Select a transfer in the sheet preview to reposition or rotate it.</div>
+        <div id="selectedInfo" class="selected-art" style="margin-top:12px" hidden>
+          <div class="row between"><b id="selectedName">Selected transfer</b><span class="chip">Manual edit</span></div>
+          <div class="twofields">
+            <div class="field"><label for="posX">Left from sheet edge (in)</label><input id="posX" type="number" step=".05"></div>
+            <div class="field"><label for="posY">Top from sheet edge (in)</label><input id="posY" type="number" step=".05"></div>
+          </div>
+          <div class="row wrap"><button id="rotateSelected">⤾ Rotate 90°</button><button class="quiet" id="resetSelected">Reset this position</button></div>
+        </div>
+        <div id="unfitWarning" class="alert bad" hidden></div>
+      </section>
+    </main>
+
+    <aside class="insights column">
+      <section class="panel">
+        <div class="panel-title"><h2>Profit dashboard</h2><span class="chip good">Live estimates</span></div>
+        <div class="price-card"><small style="color:#bcffe3">Estimated batch gross profit</small><div class="money" id="grossProfit">₱0.00</div><div class="meta" id="grossMargin">0% gross margin</div></div>
+        <div class="metric-grid" style="margin-top:10px">
+          <div class="metric"><small>Complete shirts</small><b id="totalShirts">0 / 0</b></div>
+          <div class="metric"><small>Sheets needed</small><b id="totalSheets">0</b></div>
+          <div class="metric"><small>Avg. cost / shirt</small><b id="costPerShirt">₱0.00</b></div>
+          <div class="metric"><small>Avg. sheet coverage</small><b id="coverageAll">—</b></div>
+        </div>
+        <div class="rule"></div>
+        <div class="stack smallgap">
+          <div class="row between small"><span>Sales revenue</span><b id="revenue">₱0.00</b></div>
+          <div class="row between small"><span>Sheet printing cost</span><b id="filmCost">₱0.00</b></div>
+          <div class="row between small"><span>Shirts + labor + extras</span><b id="garmentCosts">₱0.00</b></div>
+        </div>
+        <div class="rule"></div>
+        <p class="small">Potential layout fees avoided*</p><h2 id="potentialSavings" style="color:var(--teal);margin:4px 0">₱0.00</h2>
+        <p class="help" id="profitDisclaimer"></p>
+        <p class="tiny" style="margin-top:6px">*Illustrative: design types × the old fee. Not included in gross profit. Savings depend on the print shop accepting your files.</p>
+      </section>
+      <section class="panel">
+        <div class="panel-title"><h2>Print quality checks</h2><span class="chip">Preflight</span></div>
+        <div class="alert" id="preflight">Waiting for artwork.</div>
+        <p class="help" style="margin-top:10px">A clear preflight does not guarantee DTF compatibility. The printer still controls color profiling, RIP, white underbase and heat-transfer settings.</p>
+      </section>
+      <section class="panel">
+        <div class="panel-title"><h2>Export this sheet</h2><span class="chip">Step 3</span></div>
+        <button class="positive full" id="exportPNG">↓ Transparent PNG for printer</button>
+        <button class="full" id="exportProof" style="margin-top:9px">↓ Watermarked proof (not for print)</button>
+        <p class="help" style="margin-top:11px">Downloads <b>one sheet at a time</b>. Navigate to the next sheet to download it. PNG includes pixel density metadata. Full-size 300 PPI can still be intensive on older phones.</p>
+      </section>
+      <section class="panel">
+        <div class="panel-title"><h2>Production checklist</h2><span class="chip">Step 4</span></div>
+        <div class="row between small"><span>Current sheet progress</span><b id="checkPercent">0%</b></div>
+        <div class="progress-track"><div id="checkProgress" class="progress-fill"></div></div>
+        <div id="productionChecks"></div>
+        <div class="cutting" id="cuttingNotes"></div>
+      </section>
+      <section class="panel">
+        <details><summary>Quick help · from artwork to printed shirt</summary>
+          <div class="help">
+            <p>1. Choose your printer's sheet size and cutting gap.</p>
+            <p>2. Upload transparent front and back images, set real print widths and shirt quantity.</p>
+            <p>3. Compare optimized plans and review the number of required sheets and estimated profit.</p>
+            <p>4. Fix preflight issues, then export each transparent PNG.</p>
+            <p>5. Confirm the exported sample with your printer before your first paid batch.</p>
+          </div>
+        </details>
+      </section>
+    </aside>
+  </div>
+  <footer>Built with open web standards. Free · No subscriptions · No third-party image uploads · MIT open source.<br>Layout optimization uses rectangular visible-art boundaries, not perfect irregular-shape nesting. Print production requires approval from your supplier.</footer>
+</div>
+<div id="progressDialog" hidden role="status" aria-live="polite"><div><h2 id="progressMessage">Preparing PNG…</h2><p class="help" style="margin:10px">Rendering in strips to reduce memory usage.</p><progress id="progressValue" max="100" value="0"></progress><p id="progressPercent" style="margin-top:9px">0%</p></div></div>
+<div id="toast" hidden aria-live="polite"></div>
+<script type="module" src="./src/app.js"></script>
+</body>
+</html>
