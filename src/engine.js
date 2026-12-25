@@ -200,6 +200,79 @@ export function optimize(project) {
     a.rotations - b.rotations);
   return { plans, errors, requestedSets: kits.length };
 }
+
+// Optional extra transfers: fit copies of uploaded artwork into the leftover
+// rectangles of existing sheets. Never change requested quantities or add a sheet.
+// This is opt-in and includes a hard cap so very small art cannot flood the file.
+export function fillRemaining(project, originalPlan, maxPerSheet = 100) {
+  if (!originalPlan?.pages?.length || originalPlan.errors?.length) return { plan: originalPlan, extraCounts: {}, added: 0 };
+  const settings = { ...DEFAULTS, ...project.settings };
+  const gap = settings.gap, margin = settings.margin;
+  const candidates = [];
+  for (const bundle of project.bundles || []) {
+    for (const role of ROLES) {
+      const part = bundle.parts?.[role];
+      if (!part?.assetId) continue;
+      const size = physicalSize(part, project.assets);
+      if (!size) continue;
+      candidates.push({ bundleId: bundle.id, assetId: part.assetId, role,
+        w: size.w, h: size.h, crop: size.crop, ppi: size.ppi });
+    }
+  }
+  const extraCounts = {};
+  let added = 0;
+  const pages = originalPlan.pages.map((page, pageIndex) => {
+    let free = emptySheet(settings).free;
+    for (const p of page.placements) {
+      free = splitFree(free, { x: p.x - margin, y: p.y - margin,
+        w: p.w + gap, h: p.h + gap });
+    }
+    const extras = [];
+    const cap = Math.max(0, Math.min(200, Math.floor(num(maxPerSheet, 100))));
+    for (let n = 0; n < cap; n++) {
+      let best = null;
+      for (const c of candidates) {
+        const choice = choosePosition(free, c, settings, 'short');
+        if (!choice) continue;
+        const a = choice.w * choice.h;
+        const score = [a, -(choice.scores?.[0] || 0), -(choice.scores?.[1] || 0)];
+        if (!best || score[0] > best.score[0] + EPS ||
+          (Math.abs(score[0] - best.score[0]) < EPS && score[1] > best.score[1])) {
+          best = { piece: c, choice, score };
+        }
+      }
+      if (!best) break;
+      const { piece, choice } = best;
+      free = splitFree(free, { x: choice.x, y: choice.y, w: choice.paddedW, h: choice.paddedH });
+      const id = 'extra:' + pageIndex + ':' + (n + 1);
+      extras.push({ key: id, kitId: id, bundleId: piece.bundleId, garmentIndex: null,
+        role: piece.role, assetId: piece.assetId, crop: piece.crop, ppi: piece.ppi,
+        originalW: piece.w, originalH: piece.h, w: choice.w, h: choice.h,
+        x: round(margin + choice.x), y: round(margin + choice.y),
+        rotated: choice.rotated, isExtra: true });
+      extraCounts[piece.assetId] = (extraCounts[piece.assetId] || 0) + 1;
+      added++;
+    }
+    const placements = [...page.placements, ...extras];
+    const usable = (settings.sheetW - 2 * margin) * (settings.sheetH - 2 * margin);
+    const occupied = placements.reduce((sum, p) => sum + p.w * p.h, 0);
+    const usedLength = Math.max(0, ...placements.map(p => p.y + p.h)) + margin;
+    return { ...page, placements, extras: extras.length,
+      occupiedIn2: round(occupied, 2),
+      utilization: round(occupied / usable * 100, 1),
+      usedLength: round(usedLength, 2) };
+  });
+  const totalCoverage = pages.reduce((sum, page) => sum + page.occupiedIn2, 0);
+  return {
+    plan: { ...originalPlan, pages, extraCount: added,
+      totalCoverage: round(totalCoverage, 2),
+      meanUtilization: round(totalCoverage / ((settings.sheetW - 2 * margin) *
+        (settings.sheetH - 2 * margin) * pages.length) * 100, 1),
+      totalUsedLength: round(pages.reduce((sum, p) => sum + p.usedLength, 0), 2) },
+    extraCounts, added
+  };
+}
+
 export function preflight(project, plan, pageIndex = 0) {
   const settings = { ...DEFAULTS, ...project.settings };
   const page = plan?.pages?.[pageIndex];
