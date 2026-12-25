@@ -1,9 +1,9 @@
 // Cache only the lightweight public layout tool (no art is sent to servers).
-const CACHE = 'dtf-sheet-studio-shape-layout-v4';
+const CACHE = 'dtf-sheet-studio-background-v5';
 const ASSETS = [
   './', './index.html', './simple.css',
   './src/simple-app.js', './src/engine.js', './src/shape-engine.js', './src/export.js',
-  './src/storage.js', './icon.svg', './manifest.webmanifest'
+  './src/storage.js', './src/background-utils.js', './src/background-editor.js', './src/bg-ai-worker.js', './icon.svg', './manifest.webmanifest'
 ];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)));
@@ -20,7 +20,7 @@ self.addEventListener('fetch', event => {
   if (url.origin !== self.location.origin) return;
   event.respondWith(fetch(event.request).then(response => {
     if (response.ok && ['index.html', 'simple.css', 'simple-app.js', 'engine.js', 'shape-engine.js', 'export.js',
-       'storage.js', 'icon.svg', 'manifest.webmanifest'].some(file => url.pathname.endsWith(file))) {
+       'storage.js', 'background-utils.js', 'background-editor.js', 'bg-ai-worker.js', 'icon.svg', 'manifest.webmanifest'].some(file => url.pathname.endsWith(file))) {
       const copy = response.clone();
       caches.open(CACHE).then(cache => cache.put(event.request, copy)).catch(() => {});
     }
