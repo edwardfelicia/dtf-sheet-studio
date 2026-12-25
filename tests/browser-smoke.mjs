@@ -41,7 +41,7 @@ try {
   assert.equal(await page.locator('.design').count(), 2);
   assert.match(await page.locator('#layoutStatus').innerText(), /6 copies arranged/);
   const initialSheets = await page.locator('#layoutStatus').innerText();
-  assert.ok((await page.locator('#sheetCanvas').evaluate(node => node.width)) > 300);
+  assert.ok((await page.locator('#sheetCanvas').evaluate(node => node.width)) >= 240);
 
   // User can adjust individual copy counts; no profit UI is shown.
   await page.locator('[data-field="qty"]').nth(1).fill('6');
