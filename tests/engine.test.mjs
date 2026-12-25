@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULTS, sheetValid, cropFor, physicalSize, buildKits, optimize, preflight, financials } from '../src/engine.js';
-import { crc32, pngHeader } from '../src/export.js';
+import { crc32, pngHeader, zipPngFiles } from '../src/export.js';
+import { parseProject } from '../src/storage.js';
 
 function sample(qty = 6, extras = {}) {
   return {
@@ -47,7 +48,7 @@ test('front and back always stay as complete shirt sets on the same sheet', () =
 test('impossible kits are never partially printed', () => {
   const project=sample(3);
   project.bundles[0].parts.back.widthIn=21;
-  project.assets.back.pixelH=5000;
+  project.assets.back.pixelH=6500;
   const plan=optimize(project).plans[0];
   assert.equal(plan.completedSets,0);
   assert.equal(plan.pageCount,0);
@@ -96,4 +97,26 @@ test('PNG chunk implementation emits valid CRC and density metadata',async()=>{
   assert.equal(dv.getUint32(8),11811);
   assert.equal(dv.getUint32(12),11811);
   assert.equal(bytes[16],1);
+});
+
+
+test('portable backup preserves manually moved artwork and production status',()=>{
+  const base=sample(2);
+  const p={version:2,id:'project',title:'test',settings:base.settings,assets:{
+    front:{...base.assets.front,src:'data:image/png;base64,AAAA'},
+    back:{...base.assets.back,src:'data:image/png;base64,BBBB'}
+  },bundles:base.bundles,checks:{'best:0':{art:true}},checksSignature:'signature',
+  manuals:{'best:0:a#1:back':{x:1,y:1,rotated:true}}};
+  const imported=parseProject(JSON.stringify(p));
+  assert.equal(imported.checks['best:0'].art,true);
+  assert.deepEqual(imported.manuals['best:0:a#1:back'],{x:1,y:1,rotated:true});
+});
+test('ZIP packaging writes valid stored-file records without dependencies',async()=>{
+  const data=new Uint8Array([4,6,8,10,12]);
+  const zip=await zipPngFiles([{name:'sheet-01.png',blob:new Blob([data],{type:'image/png'})}]);
+  const bytes=new Uint8Array(await zip.arrayBuffer()),dv=new DataView(bytes.buffer);
+  assert.equal(dv.getUint32(0,true),0x04034b50);
+  assert.equal(dv.getUint32(14,true),crc32(data));
+  assert.equal(dv.getUint32(18,true),data.length);
+  assert.equal(dv.getUint32(bytes.length-22,true),0x06054b50);
 });
