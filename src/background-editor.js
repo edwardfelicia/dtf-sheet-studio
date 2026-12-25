@@ -117,15 +117,18 @@ export function setupBackgroundEditor({getProject,onApply,onToast}){
     if(!navigator.onLine){
       status('AI needs internet on first use to download its model. Plain-color removal and manual editing work without it.','error');return;
     }
-    if(!confirm('Use open-source AI for this image? First use can download about 115 MB of model data and use mobile data. Your artwork is processed on your device.'))return;
+    if(!confirm('Use free AI for this image? First use downloads about 47 MB of model data (plus the AI runtime) and may use mobile data. Your artwork stays on this device.'))return;
     busySet(true);status('Loading free background-removal AI…');
     try{
       if(!worker)worker=new Worker('./src/bg-ai-worker.js',{type:'module'});
       const id=++requestId;
-      const factor=Math.min(1,1024/Math.max(source.width,source.height));
-      const small=canvasOf(Math.max(1,Math.round(source.width*factor)),Math.max(1,Math.round(source.height*factor)));
-      small.getContext('2d').drawImage(source,0,0,small.width,small.height);
-      const input=small.toDataURL('image/jpeg',.87);small.width=small.height=0;
+      // Preprocess into the model's 1024px RGB tensor input without sending
+      // image bytes over the network: pixels cross only the local Worker boundary.
+      const small=canvasOf(1024,1024);
+      const smallCtx=small.getContext('2d',{willReadFrequently:true});
+      smallCtx.drawImage(source,0,0,1024,1024);
+      const input=smallCtx.getImageData(0,0,1024,1024).data;
+      small.width=small.height=0;
       const response=await new Promise((resolve,reject)=>{
         workerReject=reject;
         worker.onmessage=event=>{
@@ -139,7 +142,8 @@ export function setupBackgroundEditor({getProject,onApply,onToast}){
         worker.onerror=()=>{
           workerReject=null;reject(Error('This browser could not start the AI model.'));
         };
-        worker.postMessage({type:'remove',id,source:input,width:source.width,height:source.height});
+        worker.postMessage({type:'remove',id,rgba:input.buffer,sourceWidth:1024,sourceHeight:1024,
+          width:source.width,height:source.height},[input.buffer]);
       });
       setAlpha(new Uint8ClampedArray(response.buffer),response.width,response.height);
       status('AI cutout ready! Check letters and edges. Use Restore if anything is missing.','good');
