@@ -1,8 +1,8 @@
 // Cache only the lightweight public layout tool (no art is sent to servers).
-const CACHE = 'dtf-sheet-studio-minimal-v3';
+const CACHE = 'dtf-sheet-studio-shape-layout-v4';
 const ASSETS = [
   './', './index.html', './simple.css',
-  './src/simple-app.js', './src/engine.js', './src/export.js',
+  './src/simple-app.js', './src/engine.js', './src/shape-engine.js', './src/export.js',
   './src/storage.js', './icon.svg', './manifest.webmanifest'
 ];
 self.addEventListener('install', event => {
@@ -19,7 +19,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
   event.respondWith(fetch(event.request).then(response => {
-    if (response.ok && ['index.html', 'simple.css', 'simple-app.js', 'engine.js', 'export.js',
+    if (response.ok && ['index.html', 'simple.css', 'simple-app.js', 'engine.js', 'shape-engine.js', 'export.js',
        'storage.js', 'icon.svg', 'manifest.webmanifest'].some(file => url.pathname.endsWith(file))) {
       const copy = response.clone();
       caches.open(CACHE).then(cache => cache.put(event.request, copy)).catch(() => {});
