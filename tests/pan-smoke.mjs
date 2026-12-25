@@ -76,15 +76,20 @@ try{
 
   // Manual arrangement must STILL allow panning on empty film.
   await page.locator('#moveButton').click();
+  await page.locator('#sheetViewport').scrollIntoViewIfNeeded();
   await scrollStart(page);
-  const first=await measure(page);
   const box2=await page.locator('#sheetViewport').boundingBox();
   // Large blank region well below the only 11-inch design.
   await page.locator('#sheetViewport').evaluate(v=>{
     v.scrollTop=Math.min(v.scrollHeight-v.clientHeight-90,v.scrollHeight*.45);
   });
   const blankStart=await measure(page);
-  await drag(page,box2.x+Math.min(180,box2.width*.48),box2.y+Math.min(210,box2.height*.55));
+  const blankX=box2.x+Math.min(180,box2.width*.48);
+  const blankY=box2.y+Math.min(210,box2.height*.55);
+  assert.ok(blankX>0&&blankY>0&&blankY<900,'Manual pan test point is off screen.');
+  const hit=await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id||'',{x:blankX,y:blankY});
+  assert.ok(['sheetCanvas','sheetViewport'].includes(hit),'Blank pan gesture did not hit film: '+hit);
+  await drag(page,blankX,blankY);
   const blankAfter=await measure(page);
   moved(blankStart,blankAfter);
   assert.equal(await page.locator('#downloadPng').isDisabled(),false);
