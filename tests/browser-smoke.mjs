@@ -74,7 +74,8 @@ try {
   assert.equal(await page.locator('[data-field="qty"]').nth(1).inputValue(),'6');
   await page.screenshot({path:'test-desktop.png',fullPage:true});
   await page.locator('#fillExtraButton').click();
-  assert.equal(await page.locator('#layoutStatus').innerText(),originalStatus);
+  assert.match(await page.locator('#layoutStatus').innerText(),/9 copies arranged/);
+  assert.doesNotMatch(await page.locator('#layoutStatus').innerText(),/optional extras/);
   assert.equal(await page.locator('#extraSummary').isVisible(),false);
 
   // Lower PPI only for the automated PNG integrity test.
