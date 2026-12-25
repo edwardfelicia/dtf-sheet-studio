@@ -71,7 +71,10 @@ export function parseProject(text) {
   }
   return { version: VERSION, id: typeof obj.id === 'string' ? obj.id : makeId(),
     title: String(obj.title || 'Imported order').slice(0, 140),
-    settings: { ...DEFAULTS, ...obj.settings }, assets, bundles: obj.bundles, checks: obj.checks || {},
+    settings: { ...DEFAULTS, ...obj.settings }, assets, bundles: obj.bundles,
+    checks: obj.checks && typeof obj.checks === 'object' ? obj.checks : {},
+    checksSignature: typeof obj.checksSignature === 'string' ? obj.checksSignature : '',
+    manuals: obj.manuals && typeof obj.manuals === 'object' ? obj.manuals : {},
     modifiedAt: Date.now() };
 }
 async function toDataUrl(file) {
