@@ -142,6 +142,9 @@ try {
   assert.match(await page.locator('#sheetSubtitle').innerText(),/55.88 × 99.06 cm/);
   assert.match(await page.locator('#layoutStatus').innerText(),/18 copies arranged/);
   await page.setViewportSize({width:390,height:844});
+  // Responsive redraw occurs on requestAnimationFrame after the resize event.
+  await page.waitForFunction(()=>window.innerWidth===390 &&
+    document.querySelector('#sheetCanvas')?.getBoundingClientRect().width<280);
   const mobileFit=await page.locator('#sheetCanvas').evaluate(el=>el.width);
   await page.locator('#zoomIn').click();
   await page.locator('#zoomIn').click();
