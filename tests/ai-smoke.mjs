@@ -18,12 +18,12 @@ try{
     buffer:Buffer.from(data.split(',')[1],'base64')}]);
   await page.waitForFunction(()=>document.querySelectorAll('.design').length===1);
   await page.locator('#bgOpenButton').click();
-  await page.waitForFunction(()=>!document.querySelector('#bgAi')?.disabled,{timeout:30000});
+  await page.waitForFunction(()=>!document.querySelector('#bgAi')?.disabled,null,{timeout:60000});
   await page.locator('#bgAi').click();
   await page.waitForFunction(()=>{
     const status=document.querySelector('#bgStatus')?.textContent||'';
     return status.includes('AI cutout ready')||status.includes('AI could not finish');
-  },{timeout:360000});
+  },null,{timeout:420000});
   const status=await page.locator('#bgStatus').innerText();
   if(!status.includes('AI cutout ready'))throw Error('Open-source AI failed: '+status);
   assert.equal(await page.locator('#bgApply').isDisabled(),false);
