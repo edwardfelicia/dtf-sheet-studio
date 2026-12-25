@@ -152,3 +152,51 @@ export function download(blob, name) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 45000);
 }
+
+
+// Multi-sheet download: ZIP "store" format (PNG is already compressed).
+// Uses Blob references instead of loading all print files into RAM.
+export async function zipPngFiles(files) {
+  if (!Array.isArray(files) || !files.length || files.length > 50) throw Error('ZIP must contain 1 to 50 sheets.');
+  const localParts = [], directory = [];
+  let position = 0, count = 0, dirSize = 0;
+  const le16 = (v, p, value) => v.setUint16(p, value, true);
+  const le32 = (v, p, value) => v.setUint32(p, value >>> 0, true);
+  for (const file of files) {
+    if (!(file.blob instanceof Blob) || file.blob.size > 0xffffffff) throw Error('ZIP entry exceeds 4GB.');
+    const filename = enc.encode(String(file.name).replace(/[\/\\]/g, '-'));
+    if (!filename.length || filename.length > 65535) throw Error('Invalid ZIP filename.');
+    const crc = await crc32Blob(file.blob), size = file.blob.size;
+    const local = new Uint8Array(30 + filename.length), lh = new DataView(local.buffer);
+    le32(lh, 0, 0x04034b50); le16(lh, 4, 20); le16(lh, 6, 0x0800);
+    le16(lh, 8, 0); le32(lh, 14, crc);
+    le32(lh, 18, size); le32(lh, 22, size);
+    le16(lh, 26, filename.length);
+    local.set(filename, 30);
+    localParts.push(local, file.blob);
+    const cd = new Uint8Array(46 + filename.length), cv = new DataView(cd.buffer);
+    le32(cv, 0, 0x02014b50); le16(cv, 4, 20); le16(cv, 6, 20);
+    le16(cv, 8, 0x0800); le16(cv, 10, 0);
+    le32(cv, 16, crc); le32(cv, 20, size); le32(cv, 24, size);
+    le16(cv, 28, filename.length); le32(cv, 42, position);
+    cd.set(filename, 46);
+    directory.push(cd);
+    position += local.length + size;
+    dirSize += cd.length; count++;
+    if (position > 0xffffffff) throw Error('Total ZIP size exceeds 4GB; download one sheet at a time.');
+  }
+  const end = new Uint8Array(22), e = new DataView(end.buffer);
+  le32(e, 0, 0x06054b50); le16(e, 8, count);le16(e, 10, count);
+  le32(e, 12, dirSize); le32(e, 16, position);
+  return new Blob([...localParts, ...directory, end], { type:'application/zip' });
+}
+async function crc32Blob(blob) {
+  const reader = blob.stream().getReader();
+  let crc = 0xffffffff;
+  for (;;) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    for (let i = 0; i < value.length; i++) crc = table[(crc ^ value[i]) & 255] ^ (crc >>> 8);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
