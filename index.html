@@ -32,7 +32,7 @@
     </section>
 
     <section class="panel preview-panel" id="previewSection">
-      <div class="section-heading"><span class="step">2</span><div><h2>Your 1-meter sheet</h2><p id="sheetSubtitle">22 × 39 inches · ready for your designs</p></div></div>
+      <div class="section-heading sheet-heading"><span class="step">2</span><div><h2>Your film sheet</h2><p id="sheetSubtitle">22 × 39 in · default size</p></div><button id="editFilmSize" type="button" class="secondary-button sheet-edit-button" aria-controls="printerOptions">Edit size</button></div>
       <div class="measure-toolbar">
         <label for="unitSelect">Units for all measurements</label>
         <select id="unitSelect" aria-label="Change units for all measurements">
@@ -94,6 +94,7 @@
               </select>
             </span></div>
           </div>
+          <button id="resetFilmSize" type="button" class="small-reset-button">Reset to default 22 × 39 in</button>
           <div class="input-pair">
             <div class="measure-field"><label for="margin" id="marginLabel">Safe edge (in)</label><span class="measure-entry">
               <input id="margin" type="number" inputmode="decimal" min="0" step=".01" value=".25">
