@@ -97,3 +97,23 @@ footer{text-align:center;color:#8497af;font-size:11px;padding:22px 12px}
 }
 @media(max-width:375px){.design-img{width:51px;height:55px;flex-basis:51px}.design-name{max-width:145px}.header p{font-size:12px}.sheet-area{padding:5px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+/* Only the requested additions: a unit switch and optional extra copies. */
+.header{flex-wrap:wrap}
+.unit-picker{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:#b6c6da;white-space:nowrap}
+.unit-picker select{min-height:38px;width:auto;max-width:172px;font-size:12px;padding:7px 8px}
+.layout-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
+.layout-actions #repackButton{margin-left:0}
+.extra-button{display:inline-flex;align-items:center;justify-content:center;min-height:39px;border:1px solid #248a73;
+ background:#135645;color:#baffdf;border-radius:11px;font-weight:750;font-size:13px;padding:8px 12px;cursor:pointer}
+.extra-button:hover:not(:disabled){background:#196d57}
+.extra-button:disabled{opacity:.5;cursor:not-allowed}
+.extra-summary{margin:-5px 0 11px;padding:9px 11px;border-radius:10px;border:1px solid #336f5d;
+ background:#17372f;color:#b8f6d8;font-size:12px;line-height:1.5}
+@media(max-width:840px){
+ .unit-picker{margin-left:auto}
+ .layout-actions{margin-left:auto}
+}
+@media(max-width:375px){
+ .unit-picker{margin-left:0;width:100%;justify-content:flex-end}
+}
