@@ -628,7 +628,8 @@ function targetAt(x,y) {
   return [...page.placements].reverse().find(p=>visibleInkAt(p,x,y))||null;
 }
 function pointerDown(event) {
-  if (!state.manualMode || state.busy || event.button!==0 || !currentSheet()) return;
+  if (!state.manualMode || state.busy || state.drag || state.pinch ||
+    event.button!==0 || (event.pointerType==='touch'&&!event.isPrimary) || !currentSheet()) return;
   const canvas=$('sheetCanvas'), bounds=canvas.getBoundingClientRect();
   const x=(event.clientX-bounds.left)/state.previewScale;
   const y=(event.clientY-bounds.top)/state.previewScale;
