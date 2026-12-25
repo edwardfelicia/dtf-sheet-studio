@@ -50,8 +50,10 @@ try{
   assert.equal(await page.locator('#bgZoomLabel').innerText(),'Fit');
   await page.locator('#bgCompare').click();
   assert.equal(await page.locator('#bgCanvas').evaluate(c=>c.getContext('2d').getImageData(0,0,1,1).data[3]),255);
+  assert.equal(await page.locator('#bgApply').isDisabled(),true);
   await page.locator('#bgCompare').click();
   assert.equal(await page.locator('#bgCanvas').evaluate(c=>c.getContext('2d').getImageData(0,0,1,1).data[3]),0);
+  assert.equal(await page.locator('#bgApply').isDisabled(),false);
   let mask=await page.locator('#bgCanvas').evaluate(canvas=>{
     const ctx=canvas.getContext('2d');
     return [ctx.getImageData(0,0,1,1).data[3],
