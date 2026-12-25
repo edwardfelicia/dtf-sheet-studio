@@ -26,6 +26,8 @@ jobs:
         run: node tests/browser-smoke.mjs
       - name: Test unusual shapes and manual drag arrangement
         run: node tests/shape-smoke.mjs
+      - name: Test automatic background removal and manual correction
+        run: node tests/background-smoke.mjs
       - name: Upload interface screenshots for QA
         if: always()
         uses: actions/upload-artifact@v4
@@ -35,4 +37,5 @@ jobs:
             test-desktop.png
             test-mobile.png
             test-shape-aware.png
+            test-background-editor.png
           if-no-files-found: ignore
