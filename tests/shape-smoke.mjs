@@ -28,10 +28,11 @@ try {
   await page.locator('#uploadInput').setInputFiles(files);
   await page.waitForFunction(()=>document.querySelectorAll('.design').length===2,{timeout:20000});
   const width=page.locator('[data-field="width"]');
-  await width.nth(0).fill('17');
-  await width.nth(0).dispatchEvent('change');
-  await width.nth(1).fill('8');
-  await width.nth(1).dispatchEvent('change');
+  for(const [i,value] of [[0,'17'],[1,'8']]) {
+    await width.nth(i).evaluate((el,text)=>{
+      el.value=text;el.dispatchEvent(new Event('change',{bubbles:true}));
+    },value);
+  }
   const qty=page.locator('[data-field="qty"]');
   for(let i=0;i<2;i++) {
     await qty.nth(i).evaluate(el=>{
