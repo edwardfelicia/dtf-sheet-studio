@@ -1,0 +1,223 @@
+// Background cutout editor (MIT). Everything happens locally in the browser.
+// Simple flat backgrounds use flood fill; optional complex-scene AI uses a
+// separate Worker loading MIT BiRefNet Lite. Nothing is uploaded to a server.
+import { removeSolidBackground, alphaToImageData } from './background-utils.js';
+import { importArtwork } from './storage.js';
+const $=id=>document.getElementById(id);
+function canvasOf(w,h){const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;return canvas}
+function decode(src){return new Promise((ok,bad)=>{const img=new Image();img.onload=()=>ok(img);img.onerror=()=>bad(Error('Cannot open artwork.'));img.src=src})}
+function encodePng(canvas){return new Promise((ok,bad)=>canvas.toBlob(b=>b?ok(b):bad(Error('Cannot create PNG.')),'image/png'))}
+export function setupBackgroundEditor({getProject,onApply,onToast}){
+  const dialog=$('bgDialog'),preview=$('bgCanvas'),selector=$('bgDesignSelect');
+  let bundleId=null,image=null,source=null,mask=null,dirty=false,busy=false,worker=null;
+  let workerReject=null,requestId=0,loadToken=0,stroke=null,mode='erase',history=[];
+  const designs=()=>getProject().bundles.filter(b=>!!getProject().assets[b.parts?.front?.assetId]?.src);
+  const bundle=()=>designs().find(b=>b.id===bundleId);
+  const asset=()=>getProject().assets[bundle()?.parts?.front?.assetId];
+  const status=(value,tone='')=>{$('bgStatus').textContent=value;$('bgStatus').className='bg-status'+(tone?' '+tone:'')};
+  function busySet(value){
+    busy=value;
+    for(const id of ['bgAuto','bgAi','bgApply','bgDesignSelect','bgErase','bgRestore','bgUndo'])
+      $(id).disabled=value;
+    if(!value){$('bgApply').disabled=!dirty;$('bgUndo').disabled=history.length===0}
+  }
+  function modeSet(next){
+    mode=next;
+    for(const v of ['erase','restore']){
+      const btn=$(v==='erase'?'bgErase':'bgRestore');
+      btn.classList.toggle('active',next===v);
+      btn.setAttribute('aria-pressed',String(next===v));
+    }
+  }
+  function redraw(){
+    if(!source||!mask)return;
+    if(preview.width!==source.width||preview.height!==source.height){preview.width=source.width;preview.height=source.height}
+    const ctx=preview.getContext('2d');ctx.clearRect(0,0,preview.width,preview.height);
+    ctx.drawImage(source,0,0);
+    ctx.save();ctx.globalCompositeOperation='destination-in';ctx.drawImage(mask,0,0);ctx.restore();
+  }
+  function remember(){
+    if(!mask)return;
+    const ctx=mask.getContext('2d',{willReadFrequently:true});
+    history.push(ctx.getImageData(0,0,mask.width,mask.height));
+    if(history.length>5)history.shift();
+    $('bgUndo').disabled=busy||history.length===0;
+  }
+  function reset(){
+    const ctx=mask.getContext('2d',{willReadFrequently:true});
+    ctx.globalCompositeOperation='source-over';ctx.clearRect(0,0,mask.width,mask.height);
+    ctx.fillStyle='white';ctx.fillRect(0,0,mask.width,mask.height);redraw();
+  }
+  function setAlpha(alpha,w=mask.width,h=mask.height){
+    if(w!==mask.width||h!==mask.height||alpha.length!==w*h)throw Error('Cutout size mismatch.');
+    let shown=0;for(let i=0;i<alpha.length;i++)if(alpha[i]>16)shown++;
+    if(shown<alpha.length*.003)throw Error('Almost all artwork would disappear; use another method.');
+    remember();
+    mask.getContext('2d',{willReadFrequently:true}).putImageData(
+      new ImageData(alphaToImageData(alpha,w,h).data,w,h),0,0);
+    dirty=true;$('bgApply').disabled=false;redraw();
+  }
+  function stopAI(){
+    if(worker){worker.terminate();worker=null}
+    if(workerReject){const reject=workerReject;workerReject=null;reject(Error('AI processing cancelled.'))}
+  }
+  function close(){
+    ++loadToken;stopAI();image=null;source=null;mask=null;bundleId=null;
+    dirty=false;busy=false;stroke=null;history=[];
+    if(dialog.open)dialog.close();
+  }
+  async function load(id,tryAuto=false){
+    const choice=designs().find(b=>b.id===id);if(!choice)return;
+    const token=++loadToken;stopAI();
+    bundleId=id;dirty=false;stroke=null;history=[];busySet(true);
+    status('Opening image…');
+    try{
+      const a=asset(),img=await decode(a.src);
+      if(token!==loadToken||!dialog.open)return;
+      image=img;
+      const scale=Math.min(1,1400/Math.max(img.naturalWidth,img.naturalHeight));
+      const w=Math.max(1,Math.round(img.naturalWidth*scale));
+      const h=Math.max(1,Math.round(img.naturalHeight*scale));
+      source=canvasOf(w,h);source.getContext('2d',{willReadFrequently:true}).drawImage(img,0,0,w,h);
+      mask=canvasOf(w,h);reset();busySet(false);
+      status(a.hasTransparency?'This image already has transparent areas. Remove more only if needed.':
+        'Background detected. Automatically removing the plain background…');
+      if(tryAuto&&!a.hasTransparency)await automatic();
+    }catch(error){if(token===loadToken){busySet(false);status(error.message||String(error),'error')}}
+  }
+  async function open(id=null){
+    const available=designs();if(!available.length)return false;
+    selector.replaceChildren();
+    for(const b of available)selector.add(new Option(getProject().assets[b.parts.front.assetId].name,b.id));
+    const defaultBundle=available.find(b=>b.id===id) ||
+      available.find(b=>!getProject().assets[b.parts.front.assetId].hasTransparency) || available[0];
+    dialog.showModal();selector.value=defaultBundle.id;await load(defaultBundle.id,true);
+    return true;
+  }
+  async function automatic(){
+    if(busy||!source)return;
+    busySet(true);status('Removing background automatically…');
+    try{
+      const img=source.getContext('2d',{willReadFrequently:true})
+        .getImageData(0,0,source.width,source.height);
+      const result=removeSolidBackground(img);
+      setAlpha(result.alpha);
+      status('Plain background removed. Check the squares; use AI or touch up if anything is missing.','good');
+    }catch(error){
+      status('The backdrop is not a clear solid color. Try “Improve with AI” or use manual touch-up.','error');
+    }finally{busySet(false)}
+  }
+  async function ai(){
+    if(busy||!source)return;
+    if(!navigator.onLine){
+      status('AI needs internet on first use to download its model. Plain-color removal and manual editing work without it.','error');return;
+    }
+    if(!confirm('Use open-source AI for this image? First use can download about 115 MB of model data and use mobile data. Your artwork is processed on your device.'))return;
+    busySet(true);status('Loading free background-removal AI…');
+    try{
+      if(!worker)worker=new Worker('./src/bg-ai-worker.js',{type:'module'});
+      const id=++requestId;
+      const factor=Math.min(1,1024/Math.max(source.width,source.height));
+      const small=canvasOf(Math.max(1,Math.round(source.width*factor)),Math.max(1,Math.round(source.height*factor)));
+      small.getContext('2d').drawImage(source,0,0,small.width,small.height);
+      const input=small.toDataURL('image/jpeg',.87);small.width=small.height=0;
+      const response=await new Promise((resolve,reject)=>{
+        workerReject=reject;
+        worker.onmessage=event=>{
+          const m=event.data||{};
+          if(m.type==='progress'){status(m.message+(m.percent!=null?' '+m.percent+'%':''));return}
+          if(m.id!==id)return;
+          workerReject=null;
+          if(m.type==='error')reject(Error(m.message||'AI failed.'));
+          else if(m.type==='mask')resolve(m);
+        };
+        worker.onerror=()=>{
+          workerReject=null;reject(Error('This browser could not start the AI model.'));
+        };
+        worker.postMessage({type:'remove',id,source:input,width:source.width,height:source.height});
+      });
+      setAlpha(new Uint8ClampedArray(response.buffer),response.width,response.height);
+      status('AI cutout ready! Check letters and edges. Use Restore if anything is missing.','good');
+    }catch(error){
+      status('AI could not finish: '+(error?.message||String(error))+
+        '. Try the plain background remover, manual brush or another browser.','error');
+      stopAI();
+    }finally{busySet(false)}
+  }
+  function point(event){
+    const rect=preview.getBoundingClientRect();
+    return {x:(event.clientX-rect.left)*preview.width/Math.max(1,rect.width),
+      y:(event.clientY-rect.top)*preview.height/Math.max(1,rect.height)};
+  }
+  function paint(to,from=null){
+    const rect=preview.getBoundingClientRect(),c=mask.getContext('2d',{willReadFrequently:true});
+    const radius=(Number($('bgBrushSize').value)||30)*mask.width/Math.max(1,rect.width)/2;
+    c.save();c.globalCompositeOperation=mode==='erase'?'destination-out':'source-over';
+    c.fillStyle=c.strokeStyle='white';c.lineWidth=Math.max(1,radius*2);
+    c.lineCap='round';c.lineJoin='round';
+    if(from){c.beginPath();c.moveTo(from.x,from.y);c.lineTo(to.x,to.y);c.stroke()}
+    c.beginPath();c.arc(to.x,to.y,Math.max(1,radius),0,Math.PI*2);c.fill();c.restore();
+    redraw();
+  }
+  function down(e){
+    if(busy||!source||e.button!==0)return;
+    e.preventDefault();remember();
+    const p=point(e);stroke={id:e.pointerId,last:p};
+    preview.setPointerCapture(e.pointerId);paint(p);
+    dirty=true;$('bgApply').disabled=false;$('bgTouchup').open=true;
+  }
+  function move(e){
+    if(!stroke||stroke.id!==e.pointerId)return;
+    const p=point(e);paint(p,stroke.last);stroke.last=p;
+  }
+  function up(e){
+    if(!stroke||stroke.id!==e.pointerId)return;
+    stroke=null;status('Touch-up updated. Check the preview before applying.','good');
+  }
+  function undo(){
+    if(busy||!mask||!history.length)return;
+    mask.getContext('2d',{willReadFrequently:true}).putImageData(history.pop(),0,0);
+    dirty=true;$('bgApply').disabled=false;$('bgUndo').disabled=!history.length;
+    redraw();status('Last edit undone.','good');
+  }
+  async function apply(){
+    if(!dirty||!image||!mask||busy)return;
+    busySet(true);status('Creating your full-resolution transparent PNG…');
+    try{
+      const w=image.naturalWidth,h=image.naturalHeight;
+      if(w*h>80000000)throw Error('This image is too large for phone editing. Use a PC.');
+      const output=canvasOf(w,h),ctx=output.getContext('2d');
+      if(!ctx)throw Error('Cannot create the full-resolution cutout.');
+      ctx.drawImage(image,0,0);
+      ctx.globalCompositeOperation='destination-in';
+      ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+      ctx.drawImage(mask,0,0,w,h);ctx.globalCompositeOperation='source-over';
+      const blob=await encodePng(output);
+      output.width=output.height=0;
+      if(blob.size>35*1024*1024)throw Error('The output is over 35 MB. Try smaller source artwork.');
+      const filename=(asset()?.name||'design').replace(/\.[^.]+$/,'')+'-transparent.png';
+      const clean=await importArtwork(new File([blob],filename,{type:'image/png'}));
+      if(!clean.hasTransparency)throw Error('No transparent area was detected; erase more background first.');
+      const target=bundle()?.parts.front.assetId;
+      if(!target)throw Error('The design was removed from the order.');
+      await onApply(target,clean);
+      close();
+      onToast('Background removed! The sheet has been rearranged.');
+    }catch(error){
+      status('Could not apply: '+(error.message||String(error)),'error');
+      busySet(false);
+    }
+  }
+  $('bgClose').onclick=close;$('bgCancel').onclick=close;
+  dialog.addEventListener('cancel',e=>{e.preventDefault();close()});
+  $('bgAuto').onclick=automatic;$('bgAi').onclick=ai;$('bgApply').onclick=apply;
+  $('bgErase').onclick=()=>modeSet('erase');$('bgRestore').onclick=()=>modeSet('restore');
+  $('bgUndo').onclick=undo;
+  selector.onchange=()=>load(selector.value,false);
+  preview.addEventListener('pointerdown',down);
+  preview.addEventListener('pointermove',move);
+  preview.addEventListener('pointerup',up);
+  preview.addEventListener('pointercancel',up);
+  modeSet('erase');
+  return {open,close,isOpen:()=>dialog.open};
+}
