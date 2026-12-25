@@ -117,3 +117,9 @@ footer{text-align:center;color:#8497af;font-size:11px;padding:22px 12px}
 @media(max-width:375px){
  .unit-picker{margin-left:0;width:100%;justify-content:flex-end}
 }
+
+/* Manual editing is an optional single-button mode, not a separate dashboard. */
+#moveButton[aria-pressed="true"]{background:#2d6558;border-color:#4fceb0;color:#d5ffef}
+#sheetCanvas.can-move{cursor:grab}
+#sheetCanvas.dragging{cursor:grabbing}
+@media(max-width:840px){.layout-actions{width:100%;justify-content:flex-end}.layout-actions button{flex:1;min-width:0}}
