@@ -155,10 +155,15 @@ try{
   const mobileAfter=await measure(phone);
   moved(mobileBefore,mobileAfter);
   await phone.locator('#moveButton').click();
+  await phone.locator('#sheetViewport').scrollIntoViewIfNeeded();
   await scrollStart(phone);
   const touchManualBefore=await measure(phone);
   const touchBox=await phone.locator('#sheetViewport').boundingBox();
   const manualX=touchBox.x+touchBox.width*.55,manualY=touchBox.y+touchBox.height*.63;
+  const phoneHit=await phone.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id||'',
+    {x:manualX,y:manualY});
+  assert.ok(['sheetCanvas','sheetViewport'].includes(phoneHit),
+    'Phone manual pan did not start on the film: '+phoneHit);
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{id:2,x:manualX,y:manualY}]});
   for(let i=1;i<=7;i++)await cdp.send('Input.dispatchTouchEvent',{
     type:'touchMove',touchPoints:[{id:2,x:manualX-i*10,y:manualY-i*8}]
