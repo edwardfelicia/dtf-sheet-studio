@@ -18,6 +18,12 @@
       <h1>DTF Layout</h1>
       <p>Upload designs. Maximize your 1-meter film. Download.</p>
     </div>
+    <label class="unit-picker" for="unitSelect">Units
+      <select id="unitSelect" aria-label="Measurement units">
+        <option value="in">Inches (in)</option>
+        <option value="cm">Centimeters (cm)</option>
+      </select>
+    </label>
   </header>
 
   <main class="main">
@@ -34,6 +40,7 @@
     <section class="panel preview-panel" id="previewSection">
       <div class="section-heading"><span class="step">2</span><div><h2>Your 1-meter sheet</h2><p id="sheetSubtitle">22 × 39 inches · ready for your designs</p></div></div>
       <div class="layout-status" id="layoutStatus" aria-live="polite">Add your designs to see how they fit.</div>
+      <p id="extraSummary" class="extra-summary" hidden aria-live="polite"></p>
       <div class="sheet-area" id="sheetViewport">
         <canvas id="sheetCanvas" aria-label="DTF film sheet preview with arranged designs"></canvas>
       </div>
@@ -43,7 +50,10 @@
           <span id="pageLabel">Sheet 1 of 1</span>
           <button id="nextPage" type="button" aria-label="Next sheet">›</button>
         </div>
-        <button id="repackButton" type="button" class="secondary-button">↻ Auto-arrange</button>
+        <div class="layout-actions">
+          <button id="repackButton" type="button" class="secondary-button">↻ Auto-arrange</button>
+          <button id="fillExtraButton" type="button" class="extra-button" disabled>＋ Fill empty space</button>
+        </div>
       </div>
       <p class="hint" id="arrangeHint">We'll find a space-saving arrangement automatically.</p>
       <div class="notice" id="printNotice" hidden role="status"></div>
@@ -59,12 +69,12 @@
         <summary>Printer settings <span id="settingsLabel">22 × 39 in</span></summary>
         <div class="options-body">
           <div class="input-pair">
-            <label>Film width (inches)<input id="sheetW" type="number" min="1" max="100" step=".1" value="22"></label>
-            <label>Film length (inches)<input id="sheetH" type="number" min="1" max="160" step=".1" value="39"></label>
+            <label><span id="sheetWLabel">Film width (in)</span><input id="sheetW" type="number" min="1" max="100" step=".1" value="22"></label>
+            <label><span id="sheetHLabel">Film length (in)</span><input id="sheetH" type="number" min="1" max="160" step=".1" value="39"></label>
           </div>
           <div class="input-pair">
-            <label>Safe edge (inches)<input id="margin" type="number" min="0" max="10" step=".05" value=".25"></label>
-            <label>Space between designs (inches)<input id="gap" type="number" min="0" max="5" step=".05" value=".18"></label>
+            <label><span id="marginLabel">Safe edge (in)</span><input id="margin" type="number" min="0" max="10" step=".05" value=".25"></label>
+            <label><span id="gapLabel">Gap between prints (in)</span><input id="gap" type="number" min="0" max="5" step=".05" value=".18"></label>
           </div>
           <label class="one-field">Export resolution
             <select id="ppi"><option value="300">300 PPI · print size</option><option value="150">150 PPI · smaller file</option></select>
