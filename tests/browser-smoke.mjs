@@ -86,6 +86,7 @@ try {
   assert.match(execFileSync('unzip',['-t',await zip.path()],{encoding:'utf8'}),/No errors detected/);
 
   // Portable backup, reload and mobile layout.
+  await page.locator('#saveBackup').evaluate(el => { el.closest('details').open = true; });
   const backupWait=page.waitForEvent('download');
   await page.locator('#saveBackup').click();
   const backup=await backupWait;
