@@ -51,8 +51,11 @@ try{
   // Editing one measurement must not convert other fields or drift their values.
   await page.locator('#sheetW').fill('533.4'); // 21 in
   await page.locator('#sheetW').dispatchEvent('change');
-  await page.locator('[data-field=width]').first().fill('254'); // 10 in
-  await page.locator('[data-field=width]').first().dispatchEvent('change');
+  // Set and commit in the same browser event: asynchronous contour updates
+  // cannot replace a user input between entering a value and its change event.
+  await page.locator('[data-field=width]').first().evaluate(el=>{
+    el.value='254'; el.dispatchEvent(new Event('change',{bubbles:true}));
+  }); // 10 in
   const saved=await backup();
   near(saved.settings.sheetW,21);near(saved.settings.sheetH,39);
   near(saved.settings.margin,.25);near(saved.settings.gap,.18);
