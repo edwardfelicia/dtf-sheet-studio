@@ -1,58 +1,99 @@
-// Optional, on-device AI cutout. Licensed third-party components:
-// Hugging Face Transformers.js 3.8.1 (Apache-2.0)
-// onnx-community/BiRefNet_lite-ONNX (MIT, 115 MB fp16 weights).
-// Download occurs only after the user explicitly selects AI processing.
-// No user artwork is sent to Hugging Face or the CDN; inference runs locally.
-const LIBRARY = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
-const MODEL_ID = 'onnx-community/BiRefNet_lite-ONNX';
-let enginePromise = null;
-function progress(message,percent) {
-  self.postMessage({type:'progress',message,percent:Number.isFinite(percent)?Math.round(percent):null});
+// Optional browser-only AI background remover. ISNet int8 ONNX weights are
+// Apache-2.0 licensed (~47 MB); ONNX Runtime Web is MIT licensed. No uploads.
+const ORT_CDN='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/';
+const MODEL_URL='https://huggingface.co/chenjindu/isnet-web/resolve/main/isnet-w8.part';
+const SIDE=1024;
+let runtimePromise=null,sessionPromise=null;
+const report=(message)=>self.postMessage({type:'progress',message,percent:null});
+async function runtime(){
+  if(!runtimePromise)runtimePromise=import(ORT_CDN+'ort.wasm.min.mjs').then(ort=>{
+    ort.env.wasm.wasmPaths=ORT_CDN;
+    ort.env.wasm.numThreads=1;
+    return ort;
+  }).catch(e=>{runtimePromise=null;throw e});
+  return runtimePromise;
 }
-async function engine() {
-  if(!enginePromise)enginePromise=(async()=>{
-    progress('Loading open-source background remover…',null);
-    const { AutoModel, AutoProcessor, RawImage, env } = await import(LIBRARY);
-    env.allowRemoteModels = true;
-    env.allowLocalModels = false;
-    env.useBrowserCache = true;
-    if(env.backends?.onnx?.wasm)env.backends.onnx.wasm.numThreads=1;
-    const callback = event => {
-      const done = event.status === 'progress' && typeof event.progress === 'number'
-        ? event.progress : null;
-      if(event.status==='initiate')progress('Downloading AI model (about 115 MB once)…',null);
-      if(done!==null)progress('Downloading AI model (about 115 MB once)…',done);
-    };
-    const model=await AutoModel.from_pretrained(MODEL_ID,{
-      dtype:'fp16', device:'wasm', progress_callback:callback
+async function fetchPart(i){
+  const url=MODEL_URL+String(i).padStart(2,'0');
+  const cache='caches' in self?await caches.open('dtf-isnet-int8-v1'):null;
+  let response=cache?await cache.match(url):null;
+  if(!response){
+    response=await fetch(url);
+    if(!response.ok)throw Error('Model download failed: HTTP '+response.status);
+    if(cache)try{await cache.put(url,response.clone())}catch(_){}
+  }
+  return response.arrayBuffer();
+}
+async function session(ort){
+  if(!sessionPromise)sessionPromise=(async()=>{
+    const parts=[];
+    for(let i=0;i<3;i++){
+      report('Downloading free 47 MB AI model: file '+(i+1)+' of 3…');
+      parts.push(await fetchPart(i));
+    }
+    report('Preparing AI model on this device…');
+    const merged=new Uint8Array(parts.reduce((n,p)=>n+p.byteLength,0));
+    let offset=0;
+    for(const part of parts){merged.set(new Uint8Array(part),offset);offset+=part.byteLength;}
+    const result=await ort.InferenceSession.create(merged.buffer,{
+      executionProviders:['wasm'],graphOptimizationLevel:'all'
     });
-    const processor=await AutoProcessor.from_pretrained(MODEL_ID);
-    progress('AI model ready. Processing image on this device…',null);
-    return {model,processor,RawImage};
-  })().catch(error=>{enginePromise=null;throw error});
-  return enginePromise;
+    report('AI ready. Removing background…');
+    return result;
+  })().catch(e=>{sessionPromise=null;throw e});
+  return sessionPromise;
+}
+function stretch(mask,w,h){
+  const result=new Uint8ClampedArray(w*h);
+  for(let y=0;y<h;y++){
+    const v=Math.max(0,(y+.5)*SIDE/h-.5),y0=Math.floor(v),y1=Math.min(SIDE-1,y0+1),fy=v-y0;
+    for(let x=0;x<w;x++){
+      const u=Math.max(0,(x+.5)*SIDE/w-.5),x0=Math.floor(u),x1=Math.min(SIDE-1,x0+1),fx=u-x0;
+      const a=mask[y0*SIDE+x0]*(1-fx)+mask[y0*SIDE+x1]*fx;
+      const b=mask[y1*SIDE+x0]*(1-fx)+mask[y1*SIDE+x1]*fx;
+      result[y*w+x]=Math.round(a*(1-fy)+b*fy);
+    }
+  }
+  return result;
+}
+function cleanMask(output){
+  const count=SIDE*SIDE;
+  if(!output||output.length<count)throw Error('Invalid AI mask output.');
+  let min=Infinity,max=-Infinity;
+  for(let i=0;i<count;i++){
+    const n=Number(output[i]);
+    if(Number.isFinite(n)){min=Math.min(min,n);max=Math.max(max,n);}
+  }
+  if(!(max>min+1e-7))throw Error('AI could not identify a foreground design.');
+  const a=new Uint8ClampedArray(count),scale=255/(max-min);
+  for(let i=0;i<count;i++){
+    const n=Number(output[i]);
+    a[i]=Number.isFinite(n)?Math.max(0,Math.min(255,(n-min)*scale)):0;
+  }
+  return a;
 }
 self.onmessage=async event=>{
-  const request=event.data || {};
-  if(request.type!=='remove'||typeof request.source!=='string')return;
-  const requestId=request.id;
-  try {
-    const {model,processor,RawImage}=await engine();
-    progress('Separating subject from background…',null);
-    const source = await RawImage.fromURL(request.source);
-    const {pixel_values}=await processor(source);
-    const {output_image}=await model({input_image:pixel_values});
-    if(!output_image?.[0])throw Error('AI returned no foreground mask.');
-    const tensor=output_image[0].sigmoid().mul(255).to('uint8');
-    const resized=await RawImage.fromTensor(tensor).resize(request.width,request.height);
-    const raw=resized.data;
-    const channels=resized.channels || Math.max(1,Math.round(raw.length/(resized.width*resized.height)));
-    if(!raw || !resized.width || !resized.height)throw Error('AI mask output was invalid.');
-    // Compact transfer; data never leaves the browser.
-    const alpha=new Uint8ClampedArray(resized.width*resized.height);
-    for(let i=0;i<alpha.length;i++)alpha[i]=raw[i*channels];
-    self.postMessage({type:'mask',id:requestId,width:resized.width,height:resized.height,buffer:alpha.buffer},[alpha.buffer]);
+  const q=event.data||{};
+  if(q.type!=='remove')return;
+  try{
+    if(!(q.rgba instanceof ArrayBuffer)||q.sourceWidth!==SIDE||q.sourceHeight!==SIDE)
+      throw Error('Invalid AI input image.');
+    const rgba=new Uint8ClampedArray(q.rgba);
+    if(rgba.length!==SIDE*SIDE*4||q.width<=0||q.height<=0)
+      throw Error('Invalid input image dimensions.');
+    const ort=await runtime(),model=await session(ort);
+    report('Separating design and background…');
+    const size=SIDE*SIDE,tensor=new Float32Array(size*3);
+    for(let i=0;i<size;i++){
+      tensor[i]=rgba[i*4]/255-.5;
+      tensor[size+i]=rgba[i*4+1]/255-.5;
+      tensor[2*size+i]=rgba[i*4+2]/255-.5;
+    }
+    const res=await model.run({[model.inputNames[0]]:
+      new ort.Tensor('float32',tensor,[1,3,SIDE,SIDE])});
+    const alpha=stretch(cleanMask(res[model.outputNames[0]]?.data),q.width,q.height);
+    self.postMessage({type:'mask',id:q.id,width:q.width,height:q.height,buffer:alpha.buffer},[alpha.buffer]);
   }catch(error){
-    self.postMessage({type:'error',id:requestId,message:error?.message||String(error)});
+    self.postMessage({type:'error',id:q.id,message:error?.message||String(error)});
   }
 };
