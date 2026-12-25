@@ -127,3 +127,53 @@ footer{text-align:center;color:#8497af;font-size:11px;padding:22px 12px}
 /* Normal browsing can scroll vertically; only an active manual drag captures touch. */
 #sheetCanvas{touch-action:pan-y}
 #sheetCanvas.can-move{touch-action:none}
+
+/* Background repair is deliberately hidden until the user asks for it. */
+.bg-action-row{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:0 0 12px;
+ padding:9px 10px;border:1px solid #364c63;border-radius:11px;background:#142234}
+.bg-action-row[hidden]{display:none!important}
+.bg-action-row span{font-size:11px;color:#afbed4}
+.bg-action-row button{min-height:37px;padding:7px 10px}
+.bg-dialog{position:fixed;margin:auto;border:1px solid #475c79;border-radius:18px;
+ background:#171f2e;color:#f5f7ff;box-shadow:0 18px 80px #000b;
+ width:min(650px,calc(100vw - 20px));max-width:650px;max-height:calc(100dvh - 20px);padding:0}
+.bg-dialog::backdrop{background:#060a14d9;backdrop-filter:blur(4px)}
+.bg-dialog-inner{padding:17px;display:grid;gap:12px}
+.bg-head{display:flex;align-items:flex-start;gap:8px;justify-content:space-between}
+.bg-head h2{font-size:18px}
+.bg-head p{font-size:12px;margin-top:3px}
+.bg-close{width:34px;height:34px;flex-shrink:0;border:1px solid #40526a;border-radius:9px;
+ background:#26364c;color:#f5f6ff;font-size:23px}
+.bg-design-label{display:grid;gap:5px;font-size:12px;color:#b9c8df;font-weight:700}
+.bg-canvas-area{height:auto;min-height:210px;max-height:48dvh;display:flex;align-items:center;justify-content:center;
+ overflow:auto;padding:9px;border-radius:13px;border:1px solid #46546c;background:#151a24}
+#bgCanvas{display:block;width:auto;height:auto;max-width:100%;max-height:45dvh;
+ background:conic-gradient(#cdd3dc 25%,#fff 0 50%,#cdd3dc 0 75%,#fff 0) center/18px 18px;
+ touch-action:none;cursor:crosshair;border:1px solid #7f8794}
+.bg-status{font-size:12px;line-height:1.55;background:#172e3c;border:1px solid #36667a;
+ padding:9px 11px;border-radius:9px;color:#c1dceb}
+.bg-status.error{background:#472d34;border-color:#815063;color:#ffe1df}
+.bg-status.good{background:#164536;border-color:#26765f;color:#cbffeb}
+.bg-tool-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bg-tool-row>button{flex:1;min-width:130px}
+.bg-tool-row>.download-button{width:auto}
+.bg-details{border:1px solid #394b63;border-radius:10px;background:#111b2a;padding:9px 11px}
+.bg-details summary{cursor:pointer;font-size:13px;font-weight:800;color:#e3eaff}
+.bg-tools{display:grid;gap:10px;padding:12px 0 2px}
+.bg-tools label{display:grid;gap:6px;color:#bbcce1;font-size:12px;font-weight:700}
+.bg-tools input[type=range]{width:100%;accent-color:#8e75ff}
+.bg-mode{border:1px solid #425575;border-radius:9px;background:#25334c;color:#fff;padding:8px 13px}
+.bg-mode.active{background:#433988;border-color:#9581ff}
+.bg-bottom{display:flex;gap:9px;align-items:center}
+.bg-bottom>.download-button{flex:1}
+.bg-bottom>.secondary-button{min-width:105px}
+@media(max-width:560px){
+ .bg-dialog{width:100%;max-width:none;max-height:100dvh;height:100dvh;border-radius:0;border:0}
+ .bg-dialog-inner{height:100%;overflow:auto;padding:12px;align-content:start}
+ .bg-canvas-area{max-height:39dvh}
+ #bgCanvas{max-height:36dvh}
+ .bg-tool-row{gap:6px}
+ .bg-tool-row>button{min-width:0;font-size:12px}
+ .bg-bottom{position:sticky;bottom:0;padding:9px 0;background:#171f2e}
+ .bg-action-row span{font-size:10px}
+}
