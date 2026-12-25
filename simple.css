@@ -123,3 +123,7 @@ footer{text-align:center;color:#8497af;font-size:11px;padding:22px 12px}
 #sheetCanvas.can-move{cursor:grab}
 #sheetCanvas.dragging{cursor:grabbing}
 @media(max-width:840px){.layout-actions{width:100%;justify-content:flex-end}.layout-actions button{flex:1;min-width:0}}
+
+/* Normal browsing can scroll vertically; only an active manual drag captures touch. */
+#sheetCanvas{touch-action:pan-y}
+#sheetCanvas.can-move{touch-action:none}
