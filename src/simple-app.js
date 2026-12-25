@@ -1,6 +1,6 @@
 // DTF Sheet Studio: a focused 1-meter film layout tool.
 // Private, dependency-free, and deliberately limited to upload -> arrange -> export.
-import { DEFAULTS, optimize, preflight, sheetValid } from './engine.js';
+import { DEFAULTS, optimize, preflight, sheetValid, fillRemaining } from './engine.js';
 import { newProject, makeId, importArtwork, saveLocal, openLocal, parseProject } from './storage.js';
 import { drawPlacement, exportPng, zipPngFiles, download } from './export.js';
 
@@ -9,14 +9,18 @@ const STORE_KEY = 'dtf-simple-current-project';
 const state = {
   project: newProject(), result: { plans: [], errors: [] },
   page: 0, images: new Map(), busy: false, saving: null, toastTimer: null,
-  initialized: false
+  initialized: false, extraCounts: {}
 };
 const clean = value => String(value ?? '').replace(/[&<>"']/g,
   ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[ch]);
 const count = () => state.project.bundles.reduce((total, item) => total + item.qty, 0);
 const currentPlan = () => state.result.plans[0] || null;
 const currentSheet = () => currentPlan()?.pages[state.page] || null;
-const pxIn = settings => settings.sheetW + ' × ' + settings.sheetH + ' inches';
+const unit = () => state.project.settings.unit === 'cm' ? 'cm' : 'in';
+const shown = inches => Number((unit() === 'cm' ? Number(inches) * 2.54 : Number(inches)).toFixed(unit() === 'cm' ? 2 : 3));
+const inchesFrom = number => unit() === 'cm' ? Number(number) / 2.54 : Number(number);
+const shownSize = settings => shown(settings.sheetW) + ' × ' + shown(settings.sheetH) + ' ' + unit();
+const pxIn = settings => shownSize(settings);
 const unique = values => [...new Set(values)];
 
 function toast(message, error = false) {
@@ -57,6 +61,17 @@ function currentProblems() {
 }
 function recompute() {
   state.result = optimize(state.project);
+  state.extraCounts = {};
+  if (state.project.settings.fillExtras && state.result.plans.length && !state.result.errors.length) {
+    const original = state.result.plans[0];
+    const extra = fillRemaining(state.project, original, 100);
+    if (extra.added) {
+      state.result.plans[0] = extra.plan;
+      state.extraCounts = extra.extraCounts;
+    } else {
+      state.project.settings.fillExtras = false;
+    }
+  }
   state.page = Math.max(0, Math.min(state.page, (currentPlan()?.pageCount || 1) - 1));
   render();
   persist();
@@ -91,7 +106,7 @@ function renderList() {
       '</div>' +
       '<div class="design-fields">' +
         '<label>Copies<input type="number" inputmode="numeric" min="1" max="200" step="1" data-field="qty" data-id="' + clean(b.id) + '" value="' + b.qty + '"></label>' +
-        '<label>Print width (in)<input type="number" inputmode="decimal" min=".1" max="80" step=".1" data-field="width" data-id="' + clean(b.id) + '" value="' + part.widthIn + '"></label>' +
+        '<label>Print width (' + unit() + ')<input type="number" inputmode="decimal" min=".01" max="' + shown(80) + '" step=".01" data-field="width" data-id="' + clean(b.id) + '" value="' + shown(part.widthIn) + '"></label>' +
       '</div>';
     root.append(row);
   }
@@ -161,18 +176,35 @@ function showNotice(messages, type) {
 function render() {
   renderList();
   const s = state.project.settings, plan = currentPlan();
-  $('sheetW').value = s.sheetW; $('sheetH').value = s.sheetH;
-  $('margin').value = s.margin; $('gap').value = s.gap;
+  $('unitSelect').value = unit();
+  for (const id of ['sheetW','sheetH','margin','gap']) {
+    $(id).value = shown(s[id]);
+    $(id).step = '.01';
+    $(id).max = String(shown(({sheetW:100,sheetH:160,margin:10,gap:5})[id]));
+  }
+  $('sheetWLabel').textContent = 'Film width (' + unit() + ')';
+  $('sheetHLabel').textContent = 'Film length (' + unit() + ')';
+  $('marginLabel').textContent = 'Safe edge (' + unit() + ')';
+  $('gapLabel').textContent = 'Gap between prints (' + unit() + ')';
   $('ppi').value = String(s.ppi); $('rotate').checked = s.rotate !== false;
-  $('settingsLabel').textContent = s.sheetW + ' × ' + s.sheetH + ' in';
+  $('settingsLabel').textContent = shownSize(s);
   $('sheetSubtitle').textContent = pxIn(s);
   const requested = count();
   const check = currentProblems();
   const ready = !!plan?.pageCount && requested > 0 && check.blockers.length === 0;
   const sheetN = plan?.pageCount || 0;
   const coverage = plan?.meanUtilization || 0;
+  const extras = plan?.extraCount || 0;
+  const extraDescription = Object.entries(state.extraCounts).map(([assetId, number]) =>
+    number + ' × ' + (state.project.assets[assetId]?.name || 'design')).join(', ');
+  $('extraSummary').hidden = extras === 0;
+  $('extraSummary').textContent = extras ? 'Optional extras: ' + extraDescription +
+    '. These copies will be included when you download.' : '';
+  $('fillExtraButton').disabled = !requested || !plan?.pageCount || state.busy || check.blockers.length > 0;
+  $('fillExtraButton').textContent = extras ? '↶ Remove extras' : '＋ Fill empty space';
   if (ready) {
-    $('layoutStatus').textContent = requested + ' copies arranged · ' + sheetN +
+    $('layoutStatus').textContent = requested + ' copies arranged' +
+      (extras ? ' + ' + extras + ' optional extras' : '') + ' · ' + sheetN +
       (sheetN === 1 ? ' sheet' : ' sheets') + ' · ' + coverage + '% filled';
     $('layoutStatus').className = 'layout-status good';
   } else if (requested) {
@@ -190,10 +222,10 @@ function render() {
   $('downloadZip').hidden = sheetN < 2;
   $('downloadZip').disabled = !ready || state.busy;
   $('downloadHint').textContent =
-    'Transparent PNG · ' + s.ppi + ' PPI · ' + s.sheetW + ' × ' + s.sheetH +
-    ' in. Please confirm this format with the printing shop.';
+    'Transparent PNG · ' + s.ppi + ' PPI · ' + shownSize(s) +
+    '. Please confirm this format with the printing shop.';
   $('arrangeHint').textContent = ready ?
-    'The designs are automatically rotated and arranged to use the film efficiently. Change quantities or widths to adjust.' :
+    'Designs keep their print sizes. The app rearranges them to save film; optional extras never add another sheet.' :
     'The app will automatically arrange your designs after upload.';
   if (check.blockers.length && requested) {
     showNotice(check.blockers.map(x => x.replace(/front\/back kit/g, 'design').replace(/front\/back/g, 'design')), 'warn');
@@ -259,11 +291,13 @@ function onDesignChange(event) {
     }
     b.qty = value;
   } else {
-    if (!Number.isFinite(value) || value <= 0 || value > 80) {
-      toast('Please enter a valid printed width (inches).', true);
+    const width = inchesFrom(value);
+    if (!Number.isFinite(width) || width <= 0 || width > 80) {
+      toast('Please enter a valid printed width (' + unit() + ').', true);
       render(); return;
     }
-    b.parts.front.widthIn = Math.round(value * 100) / 100;
+    // Keep real dimensions in inches internally so changing units never resizes artwork.
+    b.parts.front.widthIn = Math.round(width * 1000000) / 1000000;
   }
   state.page = 0;
   recompute();
@@ -287,7 +321,7 @@ function updateSettings() {
     if (!Number.isFinite(value) || $(id).value.trim() === '') {
       toast('Invalid printer setting.', true);render();return;
     }
-    s[id] = value;
+    s[id] = id === 'ppi' ? value : Math.round(inchesFrom(value) * 1000000) / 1000000;
   }
   s.rotate = $('rotate').checked;
   if (!sheetValid(s)) { toast('The sheet size, resolution, or safe edge is invalid.', true);render();return; }
@@ -335,7 +369,8 @@ async function exportSheets(all = false) {
       const blob = await exportPng(p, currentSheet(), value =>
         progress(true, value, 'Creating transparent PNG…'));
       download(blob, 'DTF-sheet-' + (state.page + 1) + '-of-' + plan.pageCount +
-        '-' + p.settings.sheetW + 'x' + p.settings.sheetH + '-' + dpi + 'PPI.png');
+        '-' + shown(p.settings.sheetW) + 'x' + shown(p.settings.sheetH) + unit() +
+        '-' + dpi + 'PPI.png');
       toast('Sheet PNG downloaded. Confirm size and format with the printing shop.');
     }
   } catch (error) {
@@ -381,6 +416,32 @@ function bind() {
   });
   for (const name of ['sheetW', 'sheetH', 'margin', 'gap', 'ppi', 'rotate'])
     $(name).addEventListener('change', updateSettings);
+  $('unitSelect').addEventListener('change', event => {
+    const newUnit = event.target.value;
+    if (!['in','cm'].includes(newUnit)) return;
+    // Presentation-only setting; does not touch physical dimensions or packing.
+    state.project.settings.unit = newUnit;
+    render();
+    persist();
+  });
+  $('fillExtraButton').addEventListener('click', () => {
+    if (state.project.settings.fillExtras) {
+      state.project.settings.fillExtras = false;
+      recompute();
+      toast('Extra copies removed. Your requested quantities are unchanged.');
+      return;
+    }
+    const plan = currentPlan();
+    if (!plan?.pageCount || currentProblems().blockers.length) return;
+    if (!confirm('Fill remaining film space with OPTIONAL extra copies of your uploaded designs? ' +
+        'Your requested quantities and print sizes stay unchanged, and no new sheet will be added. ' +
+        'The extra copies will be included in the print file.')) return;
+    state.project.settings.fillExtras = true;
+    recompute();
+    const extras = currentPlan()?.extraCount || 0;
+    toast(extras ? extras + ' optional extra copies added without using another sheet.' :
+      'No additional copies fit at their current print sizes.');
+  });
   $('repackButton').addEventListener('click', () => {
     state.page = 0;recompute();
     toast(count() ? 'Best available arrangement applied.' : 'Add images first.');
@@ -398,7 +459,10 @@ function bind() {
   });
   $('clearButton').addEventListener('click', () => {
     if (count() && !confirm('Clear these designs and start a new sheet?')) return;
-    state.project = newProject();state.page = 0;state.images.clear();
+    const previousUnit = unit();
+    state.project = newProject();
+    state.project.settings.unit = previousUnit;
+    state.page = 0;state.images.clear();
     recompute();
     toast('New sheet is ready.');
   });
