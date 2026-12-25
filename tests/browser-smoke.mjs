@@ -42,6 +42,20 @@ try {
   assert.match(await page.locator('#layoutStatus').innerText(), /6 copies arranged/);
   const initialSheets = await page.locator('#layoutStatus').innerText();
   assert.ok((await page.locator('#sheetCanvas').evaluate(node => node.width)) >= 240);
+  // Magnifying the preview must not modify film dimensions or required copies.
+  const fitPixels=await page.locator('#sheetCanvas').evaluate(el=>el.width);
+  const fitStatus=await page.locator('#layoutStatus').innerText();
+  assert.equal(await page.locator('#zoomLabel').innerText(),'Fit');
+  await page.locator('#zoomIn').click();
+  assert.equal(await page.locator('#zoomLabel').innerText(),'150%');
+  assert.ok(await page.locator('#sheetCanvas').evaluate(el=>el.width)>fitPixels);
+  await page.locator('#zoomIn').click();
+  await page.locator('#zoomIn').click();
+  assert.ok(await page.locator('#sheetViewport').evaluate(el=>el.scrollWidth>el.clientWidth));
+  await page.locator('#zoomFit').click();
+  assert.equal(await page.locator('#sheetCanvas').evaluate(el=>el.width),fitPixels);
+  assert.equal(await page.locator('#layoutStatus').innerText(),fitStatus);
+  assert.equal(await page.locator('#zoomLabel').innerText(),'Fit');
 
   // Switching between inches and centimeters must never change real print size.
   const originalWidth=await page.locator('[data-field="width"]').first().inputValue();
@@ -128,6 +142,16 @@ try {
   assert.match(await page.locator('#sheetSubtitle').innerText(),/55.88 × 99.06 cm/);
   assert.match(await page.locator('#layoutStatus').innerText(),/18 copies arranged/);
   await page.setViewportSize({width:390,height:844});
+  const mobileFit=await page.locator('#sheetCanvas').evaluate(el=>el.width);
+  await page.locator('#zoomIn').click();
+  await page.locator('#zoomIn').click();
+  assert.ok(await page.locator('#sheetCanvas').evaluate(el=>el.width)>mobileFit);
+  assert.ok(await page.locator('#sheetViewport').evaluate(el=>el.scrollWidth>el.clientWidth));
+  await page.locator('#sheetViewport').evaluate(el=>{el.scrollLeft=100;el.scrollTop=100;});
+  assert.ok(await page.locator('#sheetViewport').evaluate(el=>el.scrollLeft)>0);
+  await page.screenshot({path:'test-mobile-zoom.png',fullPage:true});
+  await page.locator('#zoomFit').click();
+  assert.equal(await page.locator('#sheetCanvas').evaluate(el=>el.width),mobileFit);
   await page.screenshot({path:'test-mobile.png',fullPage:true});
   const mobileWidth=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,view:innerWidth}));
   assert.ok(mobileWidth.scroll<=mobileWidth.view+2,'Unexpected horizontal scrolling: '+JSON.stringify(mobileWidth));
