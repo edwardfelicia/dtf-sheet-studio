@@ -162,6 +162,10 @@ try{
   await phone.locator('#moveButton').click();
   await phone.locator('#sheetViewport').scrollIntoViewIfNeeded();
   await scrollStart(phone);
+  // Move to unused lower film so one finger pans instead of grabbing ink.
+  await phone.locator('#sheetViewport').evaluate(v=>{
+    v.scrollTop=Math.min(v.scrollHeight-v.clientHeight-80,v.scrollHeight*.45);
+  });
   const touchManualBefore=await measure(phone);
   const touchBox=await phone.locator('#sheetViewport').boundingBox();
   const manualX=touchBox.x+touchBox.width*.55,manualY=touchBox.y+touchBox.height*.63;
