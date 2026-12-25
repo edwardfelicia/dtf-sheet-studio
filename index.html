@@ -36,6 +36,11 @@
         <div class="field"><label for="savedOrders">Orders saved on this device</label><select id="savedOrders"><option value="">Choose saved order</option></select></div>
         <div class="row wrap"><button id="loadSaved">Open saved</button><button id="deleteSaved" class="danger quiet">Delete copy</button></div>
         <div class="rule"></div>
+        <div class="subhead">Reusable design templates</div>
+        <div class="field"><label for="savedTemplates">Saved front / back designs</label><select id="savedTemplates"><option value="">Choose saved design template</option></select></div>
+        <div class="row wrap"><button id="insertTemplate">＋ Insert into order</button><button id="deleteTemplate" class="danger quiet">Delete template</button></div>
+        <p class="help" style="margin-top:8px">Save any design set as a template, then reuse it in a future shirt order without re-uploading.</p>
+        <div class="rule"></div>
         <label for="importBackup" class="file-btn full">↑ Import project backup (.json)</label>
         <input type="file" id="importBackup" accept=".json,application/json">
         <p class="help" style="margin-top:9px">Move between phone and PC using <b>Project backup</b>, then Import on the other device. No cloud account is needed.</p>
@@ -194,8 +199,9 @@
       <section class="panel">
         <div class="panel-title"><h2>Export this sheet</h2><span class="chip">Step 3</span></div>
         <button class="positive full" id="exportPNG">↓ Transparent PNG for printer</button>
+        <button class="primary full" id="exportAll" style="margin-top:9px">↓ All sheets as ZIP</button>
         <button class="full" id="exportProof" style="margin-top:9px">↓ Watermarked proof (not for print)</button>
-        <p class="help" style="margin-top:11px">Downloads <b>one sheet at a time</b>. Navigate to the next sheet to download it. PNG includes pixel density metadata. Full-size 300 PPI can still be intensive on older phones.</p>
+        <p class="help" style="margin-top:11px">Download the current sheet, or get every sheet in one ZIP. PNGs include pixel density metadata. Full-size 300 PPI can still be intensive on older phones.</p>
       </section>
       <section class="panel">
         <div class="panel-title"><h2>Production checklist</h2><span class="chip">Step 4</span></div>
