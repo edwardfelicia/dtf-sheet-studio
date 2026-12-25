@@ -238,13 +238,16 @@ export function financials(project, plan) {
     const id = key.slice(0, key.lastIndexOf('#'));
     completed[id] = (completed[id] || 0) + 1;
   }
-  let revenue = 0, garmentCosts = 0, garments = 0, designTypes = 0;
+  let revenue = 0, garmentCosts = 0, garments = 0;
+  const distinctPrintedArtwork = new Set();
   for (const b of project.bundles || []) {
     const qty = completed[b.id] || 0;
     garments += qty;
     revenue += qty * num(b.price, num(s.sellingPrice));
     garmentCosts += qty * (num(b.shirtCost, num(s.shirtCost)) + num(s.pressCost) + num(s.extrasCost));
-    designTypes += Object.values(b.parts || {}).filter(p => p?.assetId).length;
+    if (qty) for (const p of Object.values(b.parts || {})) {
+      if (p?.assetId) distinctPrintedArtwork.add(p.assetId);
+    }
   }
   const printCost = (plan?.pageCount || 0) * num(s.sheetCost);
   const totalCost = printCost + garmentCosts;
@@ -254,5 +257,5 @@ export function financials(project, plan) {
     profit: round(profit, 2), garments, costPerGarment: garments ? round(totalCost / garments, 2) : 0,
     profitPerGarment: garments ? round(profit / garments, 2) : 0,
     margin: revenue ? round(profit / revenue * 100, 1) : 0,
-    potentialFeesAvoided: round(designTypes * num(s.previousLayoutFee), 2) };
+    potentialFeesAvoided: round(distinctPrintedArtwork.size * num(s.previousLayoutFee), 2) };
 }
