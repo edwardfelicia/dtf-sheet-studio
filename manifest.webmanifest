@@ -1,0 +1,10 @@
+{
+  "name": "DTF Sheet Studio",
+  "short_name": "DTF Studio",
+  "description": "Free, private gang sheet builder for DTF layouts",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0c1020",
+  "theme_color": "#111827"
+}
