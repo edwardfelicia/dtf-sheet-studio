@@ -42,7 +42,7 @@
       <div class="layout-status" id="layoutStatus" aria-live="polite">Add your designs to see how they fit.</div>
       <p id="extraSummary" class="extra-summary" hidden aria-live="polite"></p>
       <div class="sheet-area" id="sheetViewport">
-        <canvas id="sheetCanvas" aria-label="DTF film sheet preview with arranged designs"></canvas>
+        <canvas id="sheetCanvas" tabindex="0" aria-label="DTF film preview. Enable Move designs to drag artwork and customize the arrangement."></canvas>
       </div>
       <div class="sheet-toolbar">
         <div id="sheetPagination" class="pagination" hidden>
@@ -52,6 +52,7 @@
         </div>
         <div class="layout-actions">
           <button id="repackButton" type="button" class="secondary-button">↻ Auto-arrange</button>
+          <button id="moveButton" type="button" class="secondary-button" aria-pressed="false" disabled>✋ Move designs</button>
           <button id="fillExtraButton" type="button" class="extra-button" disabled>＋ Fill empty space</button>
         </div>
       </div>
