@@ -1,0 +1,420 @@
+// DTF Sheet Studio: a focused 1-meter film layout tool.
+// Private, dependency-free, and deliberately limited to upload -> arrange -> export.
+import { DEFAULTS, optimize, preflight, sheetValid } from './engine.js';
+import { newProject, makeId, importArtwork, saveLocal, openLocal, parseProject } from './storage.js';
+import { drawPlacement, exportPng, zipPngFiles, download } from './export.js';
+
+const $ = id => document.getElementById(id);
+const STORE_KEY = 'dtf-simple-current-project';
+const state = {
+  project: newProject(), result: { plans: [], errors: [] },
+  page: 0, images: new Map(), busy: false, saving: null, toastTimer: null,
+  initialized: false
+};
+const clean = value => String(value ?? '').replace(/[&<>"']/g,
+  ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[ch]);
+const count = () => state.project.bundles.reduce((total, item) => total + item.qty, 0);
+const currentPlan = () => state.result.plans[0] || null;
+const currentSheet = () => currentPlan()?.pages[state.page] || null;
+const pxIn = settings => settings.sheetW + ' × ' + settings.sheetH + ' inches';
+const unique = values => [...new Set(values)];
+
+function toast(message, error = false) {
+  const node = $('toast');
+  node.className = error ? 'toast error' : 'toast';
+  node.textContent = message;
+  node.hidden = false;
+  clearTimeout(state.toastTimer);
+  state.toastTimer = setTimeout(() => { node.hidden = true; }, 5500);
+}
+function persist() {
+  if (!state.initialized) return;
+  clearTimeout(state.saving);
+  state.saving = setTimeout(async () => {
+    try {
+      await saveLocal(state.project);
+      localStorage.setItem(STORE_KEY, state.project.id);
+    } catch (_) {
+      toast('Cannot save on this device. Use "Save editable layout" to keep a backup.', true);
+    }
+  }, 900);
+}
+function currentProblems() {
+  const plan = currentPlan();
+  const failures = [...(state.result.errors || []), ...(plan?.errors || [])];
+  if (!plan || !plan.pages.length) return {
+    blockers: failures.length ? failures : ['No sheet generated.'],
+    warnings: []
+  };
+  const blockers = [...failures];
+  const warnings = [];
+  plan.pages.forEach((_, index) => {
+    const check = preflight(state.project, plan, index);
+    blockers.push(...check.blockers);
+    warnings.push(...check.warnings);
+  });
+  return { blockers: unique(blockers), warnings: unique(warnings) };
+}
+function recompute() {
+  state.result = optimize(state.project);
+  state.page = Math.max(0, Math.min(state.page, (currentPlan()?.pageCount || 1) - 1));
+  render();
+  persist();
+}
+function getDesignSource(bundle) {
+  const part = bundle.parts?.front;
+  return { part, asset: part && state.project.assets[part.assetId] };
+}
+function renderList() {
+  const root = $('designList');
+  root.replaceChildren();
+  if (!state.project.bundles.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-designs';
+    empty.textContent = 'Your uploaded designs will appear here.';
+    root.append(empty);
+    return;
+  }
+  for (const [idx, b] of state.project.bundles.entries()) {
+    const { part, asset } = getDesignSource(b);
+    if (!asset || !part) continue;
+    const row = document.createElement('article');
+    row.className = 'design';
+    row.dataset.id = b.id;
+    row.innerHTML =
+      '<div class="design-top">' +
+        '<img class="design-img" alt="Preview of uploaded design" src="' + clean(asset.src) + '">' +
+        '<div style="min-width:0"><div class="design-name" title="' + clean(asset.name) + '">' +
+          (idx + 1) + '. ' + clean(asset.name) + '</div>' +
+          '<div class="design-sub">' + (asset.hasTransparency ? 'Transparent art' : 'Background will print') + '</div></div>' +
+        '<button class="remove" type="button" data-remove="' + clean(b.id) + '" aria-label="Remove ' + clean(asset.name) + '">×</button>' +
+      '</div>' +
+      '<div class="design-fields">' +
+        '<label>Copies<input type="number" inputmode="numeric" min="1" max="200" step="1" data-field="qty" data-id="' + clean(b.id) + '" value="' + b.qty + '"></label>' +
+        '<label>Print width (in)<input type="number" inputmode="decimal" min=".1" max="80" step=".1" data-field="width" data-id="' + clean(b.id) + '" value="' + part.widthIn + '"></label>' +
+      '</div>';
+    root.append(row);
+  }
+}
+function imageFor(id) {
+  if (state.images.has(id)) return state.images.get(id);
+  const source = state.project.assets[id];
+  if (!source) return null;
+  const image = new Image();
+  state.images.set(id, image);
+  image.onload = drawPreview;
+  image.onerror = () => toast('Could not preview one of the images.', true);
+  image.src = source.src;
+  return image;
+}
+function drawPreview() {
+  const viewport = $('sheetViewport');
+  const canvas = $('sheetCanvas');
+  const settings = state.project.settings;
+  const viewWidth = Math.max(230, viewport.clientWidth - 30);
+  const scale = Math.max(1, Math.min(530 / settings.sheetH, viewWidth / settings.sheetW));
+  const w = Math.max(1, Math.round(settings.sheetW * scale));
+  const h = Math.max(1, Math.round(settings.sheetH * scale));
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const margin = settings.margin * scale;
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#e39f91';
+  ctx.setLineDash([4, 3]);
+  ctx.strokeRect(margin, margin, w - margin * 2, h - margin * 2);
+  ctx.setLineDash([]);
+  const sheet = currentSheet();
+  if (!sheet) {
+    ctx.fillStyle = '#6a788b';
+    ctx.textAlign = 'center';
+    ctx.font = '600 13px system-ui,sans-serif';
+    ctx.fillText('Upload images to fill this sheet', w / 2, h / 2);
+    return;
+  }
+  for (const item of sheet.placements) {
+    const image = imageFor(item.assetId);
+    if (image?.complete && image.naturalWidth > 0) drawPlacement(ctx, item, image, scale);
+    else {
+      ctx.fillStyle = '#8f9dab6b';
+      ctx.fillRect(item.x * scale, item.y * scale, item.w * scale, item.h * scale);
+    }
+    ctx.strokeStyle = '#4f6689';
+    ctx.lineWidth = .75;
+    ctx.strokeRect(item.x * scale, item.y * scale, item.w * scale, item.h * scale);
+  }
+}
+function showNotice(messages, type) {
+  const note = $('printNotice');
+  note.hidden = !messages.length;
+  if (!messages.length) return;
+  note.className = type === 'good' ? 'notice ok' : 'notice';
+  note.textContent = messages.slice(0, 3).join(' · ') +
+    (messages.length > 3 ? ' (and ' + (messages.length - 3) + ' more)' : '');
+}
+function render() {
+  renderList();
+  const s = state.project.settings, plan = currentPlan();
+  $('sheetW').value = s.sheetW; $('sheetH').value = s.sheetH;
+  $('margin').value = s.margin; $('gap').value = s.gap;
+  $('ppi').value = String(s.ppi); $('rotate').checked = s.rotate !== false;
+  $('settingsLabel').textContent = s.sheetW + ' × ' + s.sheetH + ' in';
+  $('sheetSubtitle').textContent = pxIn(s);
+  const requested = count();
+  const check = currentProblems();
+  const ready = !!plan?.pageCount && requested > 0 && check.blockers.length === 0;
+  const sheetN = plan?.pageCount || 0;
+  const coverage = plan?.meanUtilization || 0;
+  if (ready) {
+    $('layoutStatus').textContent = requested + ' copies arranged · ' + sheetN +
+      (sheetN === 1 ? ' sheet' : ' sheets') + ' · ' + coverage + '% filled';
+    $('layoutStatus').className = 'layout-status good';
+  } else if (requested) {
+    $('layoutStatus').textContent = 'Please check the design sizes to fit on the film.';
+    $('layoutStatus').className = 'layout-status warn';
+  } else {
+    $('layoutStatus').textContent = 'Add your designs to see how they fit.';
+    $('layoutStatus').className = 'layout-status';
+  }
+  $('sheetPagination').hidden = sheetN < 2;
+  $('pageLabel').textContent = 'Sheet ' + (state.page + 1) + ' of ' + Math.max(sheetN, 1);
+  $('prevPage').disabled = state.page <= 0;
+  $('nextPage').disabled = state.page >= sheetN - 1;
+  $('downloadPng').disabled = !ready || state.busy;
+  $('downloadZip').hidden = sheetN < 2;
+  $('downloadZip').disabled = !ready || state.busy;
+  $('downloadHint').textContent =
+    'Transparent PNG · ' + s.ppi + ' PPI · ' + s.sheetW + ' × ' + s.sheetH +
+    ' in. Please confirm this format with the printing shop.';
+  $('arrangeHint').textContent = ready ?
+    'The designs are automatically rotated and arranged to use the film efficiently. Change quantities or widths to adjust.' :
+    'The app will automatically arrange your designs after upload.';
+  if (check.blockers.length && requested) {
+    showNotice(check.blockers.map(x => x.replace(/front\/back kit/g, 'design').replace(/front\/back/g, 'design')), 'warn');
+  } else if (check.warnings.length) {
+    showNotice(check.warnings, 'warn');
+  } else if (ready) {
+    showNotice([], 'good');
+  } else showNotice([], 'warn');
+  drawPreview();
+}
+function designWidth(index) {
+  // Sensible starting sizes for the two examples in the sample sheet;
+  // users must set the real print size requested by their printing shop.
+  return index === 0 ? 11 : index === 1 ? 5 : 6;
+}
+async function addFiles(files) {
+  if (state.busy || !files.length) return;
+  const valid = files.filter(f => ['image/png','image/jpeg','image/webp'].includes(f.type));
+  if (!valid.length) { toast('Please upload PNG, JPG, or WebP images.', true); return; }
+  if (state.project.bundles.length + valid.length > 50) {
+    toast('Too many images for one layout. Limit is 50 designs.', true); return;
+  }
+  state.busy = true;
+  $('uploadInput').disabled = true;
+  try {
+    let success = 0;
+    for (const file of valid) {
+      try {
+        const asset = await importArtwork(file);
+        const index = state.project.bundles.length;
+        state.project.assets[asset.id] = asset;
+        state.project.bundles.push({
+          id: makeId(), name: file.name, qty: 3, price: 0, shirtCost: 0,
+          parts: { front: { assetId: asset.id, widthIn: designWidth(index), trim: true } }
+        });
+        success++;
+      } catch (error) { toast('Could not add ' + file.name + ': ' + error.message, true); }
+    }
+    if (success) {
+      state.page = 0;
+      recompute();
+      toast(success + (success === 1 ? ' design added.' : ' designs added.') +
+        ' Check each print width and quantity.');
+    }
+  } finally {
+    state.busy = false;
+    $('uploadInput').disabled = false;
+    render();
+  }
+}
+function onDesignChange(event) {
+  const el = event.target;
+  const id = el.dataset?.id, field = el.dataset?.field;
+  if (!id || !field) return;
+  const b = state.project.bundles.find(item => item.id === id);
+  if (!b) return;
+  const value = Number(el.value);
+  if (field === 'qty') {
+    const others = state.project.bundles.reduce((n, item) => n + (item.id === id ? 0 : item.qty), 0);
+    if (!Number.isInteger(value) || value < 1 || value > 200 || others + value > 400) {
+      toast('Copies must be 1–200 per design (400 maximum per sheet order).', true);
+      render(); return;
+    }
+    b.qty = value;
+  } else {
+    if (!Number.isFinite(value) || value <= 0 || value > 80) {
+      toast('Please enter a valid printed width (inches).', true);
+      render(); return;
+    }
+    b.parts.front.widthIn = Math.round(value * 100) / 100;
+  }
+  state.page = 0;
+  recompute();
+}
+function removeDesign(id) {
+  const index = state.project.bundles.findIndex(b => b.id === id);
+  if (index < 0) return;
+  const b = state.project.bundles[index];
+  const assetId = b.parts.front.assetId;
+  state.project.bundles.splice(index, 1);
+  if (!state.project.bundles.some(other => other.parts.front.assetId === assetId))
+    delete state.project.assets[assetId];
+  state.images.delete(assetId);
+  state.page = 0;
+  recompute();
+}
+function updateSettings() {
+  const s = { ...state.project.settings };
+  for (const id of ['sheetW', 'sheetH', 'margin', 'gap', 'ppi']) {
+    const value = Number($(id).value);
+    if (!Number.isFinite(value) || $(id).value.trim() === '') {
+      toast('Invalid printer setting.', true);render();return;
+    }
+    s[id] = value;
+  }
+  s.rotate = $('rotate').checked;
+  if (!sheetValid(s)) { toast('The sheet size, resolution, or safe edge is invalid.', true);render();return; }
+  state.project.settings = s;
+  state.page = 0;
+  recompute();
+}
+function progress(active, percent = 0, title = 'Preparing print file…') {
+  $('exportProgress').hidden = !active;
+  $('progressTitle').textContent = title;
+  $('progressBar').value = percent;
+  $('progressValue').textContent = percent + '%';
+}
+async function exportSheets(all = false) {
+  const plan = currentPlan();
+  if (state.busy || !plan?.pages.length) return;
+  const problems = currentProblems();
+  if (problems.blockers.length) { toast('Please fix the layout issues before downloading.', true); return; }
+  if (problems.warnings.length) {
+    const short = problems.warnings.slice(0, 3).join('\n');
+    if (!confirm('Please check these artwork issues:\n\n' + short +
+      '\n\nContinue downloading?')) return;
+  }
+  if (all && plan.pageCount > 50) { toast('Please download each sheet separately.', true);return; }
+  state.busy = true;
+  render();
+  progress(true);
+  try {
+    const p = state.project;
+    const dpi = p.settings.ppi;
+    if (all) {
+      const files = [];
+      for (let i = 0; i < plan.pages.length; i++) {
+        const blob = await exportPng(p, plan.pages[i], value =>
+          progress(true, Math.round((i + value / 100) / plan.pageCount * 100),
+            'Creating sheet ' + (i + 1) + ' of ' + plan.pageCount + '…'));
+        files.push({ blob, name: 'DTF-sheet-' + String(i + 1).padStart(2, '0') +
+          '-of-' + plan.pageCount + '-' + dpi + 'PPI.png' });
+      }
+      progress(true, 100, 'Packaging your sheets…');
+      const zip = await zipPngFiles(files);
+      download(zip, 'DTF-' + plan.pageCount + '-sheets.zip');
+      toast('All ' + plan.pageCount + ' sheets downloaded. Confirm the print settings with your shop.');
+    } else {
+      const blob = await exportPng(p, currentSheet(), value =>
+        progress(true, value, 'Creating transparent PNG…'));
+      download(blob, 'DTF-sheet-' + (state.page + 1) + '-of-' + plan.pageCount +
+        '-' + p.settings.sheetW + 'x' + p.settings.sheetH + '-' + dpi + 'PPI.png');
+      toast('Sheet PNG downloaded. Confirm size and format with the printing shop.');
+    }
+  } catch (error) {
+    toast('Download failed: ' + (error.message || String(error)) +
+      '. Try Chrome or a PC if the print file is too large.', true);
+  } finally {
+    state.busy = false;
+    progress(false);
+    render();
+  }
+}
+function saveBackup() {
+  const data = JSON.stringify(state.project);
+  const blob = new Blob([data], { type: 'application/json' });
+  download(blob, 'DTF-editable-layout.json');
+  toast('Editable layout saved. You can reopen it on another device.');
+}
+async function openBackup(file) {
+  if (!file) return;
+  try {
+    if (file.size > 120 * 1024 * 1024) throw Error('File is too large.');
+    const project = parseProject(await file.text());
+    const supported = project.bundles.every(b => {
+      const roles = Object.values(b.parts || {}).filter(x => x?.assetId);
+      return roles.length === 1 && b.parts.front?.assetId;
+    });
+    if (!supported) throw Error('This file contains multiple shirt-part designs from an older version.');
+    state.project = project;
+    state.images.clear(); state.page = 0;
+    recompute();
+    toast('Saved layout opened.');
+  } catch (error) { toast('Cannot open layout: ' + error.message, true); }
+}
+function bind() {
+  $('uploadInput').addEventListener('change', event => {
+    addFiles([...event.target.files]);
+    event.target.value = '';
+  });
+  $('designList').addEventListener('change', onDesignChange);
+  $('designList').addEventListener('click', event => {
+    const button = event.target.closest('button[data-remove]');
+    if (button) removeDesign(button.dataset.remove);
+  });
+  for (const name of ['sheetW', 'sheetH', 'margin', 'gap', 'ppi', 'rotate'])
+    $(name).addEventListener('change', updateSettings);
+  $('repackButton').addEventListener('click', () => {
+    state.page = 0;recompute();
+    toast(count() ? 'Best available arrangement applied.' : 'Add images first.');
+  });
+  $('prevPage').addEventListener('click', () => { state.page = Math.max(0, state.page - 1);render(); });
+  $('nextPage').addEventListener('click', () => {
+    state.page = Math.min((currentPlan()?.pageCount || 1) - 1, state.page + 1);render();
+  });
+  $('downloadPng').addEventListener('click', () => exportSheets(false));
+  $('downloadZip').addEventListener('click', () => exportSheets(true));
+  $('saveBackup').addEventListener('click', saveBackup);
+  $('openBackup').addEventListener('change', async event => {
+    await openBackup(event.target.files?.[0]);
+    event.target.value = '';
+  });
+  $('clearButton').addEventListener('click', () => {
+    if (count() && !confirm('Clear these designs and start a new sheet?')) return;
+    state.project = newProject();state.page = 0;state.images.clear();
+    recompute();
+    toast('New sheet is ready.');
+  });
+  window.addEventListener('resize', () => requestAnimationFrame(drawPreview));
+}
+async function init() {
+  bind();
+  try {
+    const id = localStorage.getItem(STORE_KEY);
+    const previous = id ? await openLocal(id) : null;
+    if (previous?.bundles?.every(b => b.parts?.front && Object.values(b.parts).filter(p => p?.assetId).length === 1))
+      state.project = previous;
+  } catch (_) { /* private mode remains usable via a JSON backup */ }
+  state.initialized = true;
+  recompute();
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http'))
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+init().catch(error => toast('Could not start layout tool: ' + error.message, true));
