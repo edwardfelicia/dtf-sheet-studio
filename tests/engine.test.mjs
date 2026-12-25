@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULTS, sheetValid, cropFor, physicalSize, buildKits, optimize, preflight, financials } from '../src/engine.js';
+import { DEFAULTS, sheetValid, cropFor, physicalSize, buildKits, optimize, preflight, financials, fillRemaining } from '../src/engine.js';
 import { crc32, pngHeader, zipPngFiles } from '../src/export.js';
 import { parseProject } from '../src/storage.js';
 
@@ -119,4 +119,32 @@ test('ZIP packaging writes valid stored-file records without dependencies',async
   assert.equal(dv.getUint32(14,true),crc32(data));
   assert.equal(dv.getUint32(18,true),data.length);
   assert.equal(dv.getUint32(bytes.length-22,true),0x06054b50);
+});
+
+
+test('optional extras fill existing sheets, never change quantities or add sheets', () => {
+  const project=sample(6);
+  const base=optimize(project).plans[0];
+  const counts=buildKits(project).kits.length;
+  const original=base.pages.flatMap(page=>page.placements.map(p=>({...p})));
+  const result=fillRemaining(project,base,100);
+  assert.ok(result.added>0,'demo arrangement should leave room for extras');
+  assert.equal(result.plan.pageCount,base.pageCount);
+  assert.equal(result.plan.completedSets,base.completedSets);
+  assert.equal(project.bundles[0].qty,counts);
+  assert.ok(result.plan.meanUtilization>=base.meanUtilization);
+  assert.deepEqual(base.pages.flatMap(p=>p.placements),original);
+  for(let i=0;i<result.plan.pages.length;i++){
+    assert.deepEqual(preflight(project,result.plan,i).blockers,[]);
+    assert.equal(result.plan.pages[i].kitIds.length,base.pages[i].kitIds.length);
+  }
+});
+test('optional extras do not multiply required design copies in a finished job',()=>{
+  const project=sample(2);
+  const base=optimize(project).plans[0];
+  const filled=fillRemaining(project,base);
+  const requiredKeys=new Set(base.pages.flatMap(p=>p.placements.map(x=>x.key)));
+  const actualKeys=new Set(filled.plan.pages.flatMap(p=>p.placements.filter(x=>!x.isExtra).map(x=>x.key)));
+  assert.deepEqual(actualKeys,requiredKeys);
+  assert.equal(Object.values(filled.extraCounts).reduce((a,b)=>a+b,0),filled.added);
 });
