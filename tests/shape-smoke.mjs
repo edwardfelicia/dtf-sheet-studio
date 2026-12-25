@@ -33,9 +33,15 @@ try {
   await width.nth(1).fill('8');
   await width.nth(1).dispatchEvent('change');
   const qty=page.locator('[data-field="qty"]');
-  for(let i=0;i<2;i++){await qty.nth(i).fill('1');await qty.nth(i).dispatchEvent('change');}
-  await page.waitForFunction(()=>document.querySelector('#layoutStatus')?.textContent?.includes('fitted around shapes'),
-    {timeout:25000});
+  for(let i=0;i<2;i++) {
+    await qty.nth(i).evaluate(el=>{
+      el.value='1';el.dispatchEvent(new Event('change',{bubbles:true}));
+    });
+  }
+  await page.waitForFunction(()=>{
+    const status=document.querySelector('#layoutStatus')?.textContent||'';
+    return status.includes('2 copies arranged')&&status.includes('fitted around shapes');
+  },null,{timeout:25000});
   assert.match(await page.locator('#layoutStatus').innerText(),/2 copies arranged/);
   assert.equal(await page.locator('#downloadPng').isDisabled(),false);
   assert.equal(await page.locator('#moveButton').isDisabled(),false);
