@@ -7,12 +7,12 @@ A free, mobile-friendly layout tool for preparing DTF artwork on a **22 × 39 in
 ## How to use / Paano gamitin
 
 1. **Add images** — Select the artwork you want to print (PNG with a transparent background is recommended).
-2. **Copies + print width** — For each design, enter how many copies to print and how wide it should print. Choose **inches** or **centimeters** in the top corner. Switching units never changes actual print size.
+2. **Copies + print width** — For each design, enter how many copies to print and how wide it should print. In **Step 2**, choose **inches (in)**, **centimeters (cm)**, or **millimeters (mm)** in **Units for all measurements**. It changes all displayed measurement units together without resizing any artwork. For mixed units, open **Sheet sizes & individual units** in Step 2: choose a separate unit for film width, length, safe edge, or cutting gap; expand **Units for each design’s print width** to select a unit for a specific design. Edit its width in Step 1 using that chosen unit.
 3. **Auto-arrange** — The app fits artwork automatically. For transparent PNGs and smaller jobs, it also checks **irregular silhouettes** (stars, crosses and other unusual shapes), letting designs use the transparent empty areas around each other where clearance is safe. On heavier jobs or unsupported images, it falls back to reliable rectangle packing. You can also tap **Move designs** to drag prints manually and **Auto-arrange** to reset.
 4. **Remove background (if needed)** — In Step 2, tap **Remove background** when a design has a white, black or other unwanted background. The app first tries fast, offline solid-color removal. For complex backgrounds it offers optional open-source AI. Check the transparent squares, and use **Erase** or **Restore** with your finger if needed. Press **Use this image** to update the gang sheet; the original physical print width is preserved.
 5. **Optional Fill empty space** — Only if you want extra prints, tap **Fill empty space** and confirm. It preserves every requested quantity and never buys/adds another sheet; toggle it off to remove extras. Then download the transparent PNG (or ZIP for multiple sheets).
 
-The app still has just three visible steps. The background editor appears only when you open it. Print-shop values stay under **Printer settings**, and editable backups under **Save or reopen this layout**.
+The app still has just three visible steps. The background editor appears only when you open it. Printer sizes and every unit control are inside **Step 2** (the sheet settings are initially collapsed). Step 3 has only printing downloads and optional editable backups under **Save or reopen this layout**.
 
 The default sheet is 22 × 39 inches. Each copy keeps its actual print size; the tool does **not** shrink the art just to make more fit. It trims **transparent** padding automatically when importing images. Complex translucent or very fine outlines are approximated on a 2.54-mm grid; this is not perfect contour nesting and must be checked before printing. Filling the remaining film is optional because unneeded extra copies do not necessarily save money.
 
@@ -40,4 +40,4 @@ This is a static website: no build command or paid service is required. For GitH
 
 For developers, run tests with Node 22 or later: \`npm test\` (algorithm and file export) and \`npm run check\` (syntax). Browser smoke tests run in GitHub Actions and use Playwright only during testing.
 
-**First-run feedback** is particularly welcome on mobile upload, image sizes, copies, layout quality, download speed, and printer acceptance.
+All quantities and real film/design sizes are saved internally in inches regardless of display units. The global unit and per-field overrides are saved with the project backup. **First-run feedback** is particularly welcome on mobile upload, image sizes, copies, layout quality, download speed, and printer acceptance.
