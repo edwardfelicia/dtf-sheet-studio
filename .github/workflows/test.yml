@@ -18,3 +18,14 @@ jobs:
         run: npm run check
       - name: Run packing and print export tests
         run: npm test
+      - name: Check public GitHub Pages link (non-blocking)
+        run: |
+          status=$(curl -L --max-time 15 -s -o /tmp/dtf-pages.html -w '%{http_code}' https://edwardfelicia.github.io/dtf-sheet-studio/ || true)
+          echo "PAGES_HTTP_STATUS=${status}"
+          if [ "${status}" = "200" ]; then
+            if grep -q 'Free Gang Sheet &amp; Profit Planner\|Free Gang Sheet & Profit Planner' /tmp/dtf-pages.html; then
+              echo "PAGES_V2_DEPLOYED=true"
+            else
+              echo "PAGES_V2_DEPLOYED=false"
+            fi
+          fi
