@@ -45,10 +45,22 @@
       <p id="extraSummary" class="extra-summary" hidden aria-live="polite"></p>
       <div id="bgActionRow" class="bg-action-row" hidden>
         <button id="bgOpenButton" type="button" class="secondary-button">✂ Remove background</button>
-        <span>For images with a solid background</span>
+        <label class="auto-bg-setting" for="bgAutoEnabled">
+          <input id="bgAutoEnabled" type="checkbox">
+          <span>Auto-remove on open</span><strong id="bgAutoState">Off</strong>
+        </label>
       </div>
-      <div class="sheet-area" id="sheetViewport">
-        <canvas id="sheetCanvas" tabindex="0" aria-label="DTF film preview. Enable Move designs to drag artwork and customize the arrangement."></canvas>
+      <div class="zoom-toolbar" aria-label="Film preview zoom controls">
+        <span class="zoom-name">Inspect sheet</span>
+        <div class="zoom-actions">
+          <button id="zoomOut" type="button" aria-label="Zoom out sheet" disabled>−</button>
+          <output id="zoomLabel" aria-live="polite">Fit</output>
+          <button id="zoomIn" type="button" aria-label="Zoom in sheet">＋</button>
+          <button id="zoomFit" type="button" aria-label="Fit sheet to screen">Fit</button>
+        </div>
+      </div>
+      <div class="sheet-area" id="sheetViewport" aria-label="Scrollable zoomable film preview">
+        <canvas id="sheetCanvas" tabindex="0" aria-label="DTF film preview. Zoom in to inspect. Enable Move designs to drag artwork and customize the arrangement."></canvas>
       </div>
       <div class="sheet-toolbar">
         <div id="sheetPagination" class="pagination" hidden>
@@ -133,15 +145,25 @@
   <div class="bg-dialog-inner">
     <div class="bg-head">
       <div><h2 id="bgTitle">✂ Remove image background</h2>
-        <p>Auto-remove first. Touch up only if needed.</p></div>
+        <p>Nothing changes until you select Use this image.</p></div>
       <button id="bgClose" type="button" class="bg-close" aria-label="Close background editor">×</button>
     </div>
     <label class="bg-design-label" for="bgDesignSelect">Choose image
       <select id="bgDesignSelect"></select>
     </label>
-    <div class="bg-canvas-area">
-      <canvas id="bgCanvas" aria-label="Image cutout preview; manually erase or restore with finger or mouse"></canvas>
+    <div class="zoom-toolbar bg-zoom-toolbar" aria-label="Background cutout inspection controls">
+      <span class="zoom-name">Inspect edges</span>
+      <div class="zoom-actions">
+        <button id="bgZoomOut" type="button" aria-label="Zoom out artwork" disabled>−</button>
+        <output id="bgZoomLabel" aria-live="polite">Fit</output>
+        <button id="bgZoomIn" type="button" aria-label="Zoom in artwork">＋</button>
+        <button id="bgZoomFit" type="button" aria-label="Fit artwork to screen">Fit</button>
+      </div>
     </div>
+    <div class="bg-canvas-area" id="bgCanvasViewport">
+      <canvas id="bgCanvas" aria-label="Image cutout preview. Zoom in to inspect edges, or open Fix manually to erase and restore with your finger or mouse."></canvas>
+    </div>
+    <button id="bgCompare" type="button" class="secondary-button bg-compare" aria-pressed="false">👁 Show original (before)</button>
     <p id="bgStatus" class="bg-status" role="status" aria-live="polite">
       Background removal runs privately on your device.
     </p>
@@ -167,7 +189,7 @@
       <button id="bgApply" type="button" class="download-button" disabled>✓ Use this image</button>
       <button id="bgCancel" type="button" class="secondary-button">Cancel</button>
     </div>
-    <p class="hint">Check the transparent squares before applying. AI may need a large first-time download; the image is processed on this device.</p>
+    <p class="hint">Auto-remove on open is off by default. You can always cancel. Check fine details before applying; AI may require a first-time download.</p>
   </div>
 </dialog>
 <div id="exportProgress" class="progress-backdrop" hidden role="status" aria-live="polite">
