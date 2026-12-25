@@ -175,6 +175,11 @@ function getDesignSource(bundle) {
 }
 function renderList() {
   const root = $('designList');
+  // Background contour optimization can finish while someone is typing on
+  // their phone. Do not delete/recreate their focused input mid-edit.
+  if (root.contains(document.activeElement) &&
+      document.activeElement.matches?.('input[data-field]') &&
+      root.querySelectorAll('.design').length === state.project.bundles.length) return;
   root.replaceChildren();
   if (!state.project.bundles.length) {
     const empty = document.createElement('div');
