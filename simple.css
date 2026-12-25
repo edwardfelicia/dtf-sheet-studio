@@ -177,3 +177,35 @@ footer{text-align:center;color:#8497af;font-size:11px;padding:22px 12px}
  .bg-bottom{position:sticky;bottom:0;padding:9px 0;background:#171f2e}
  .bg-action-row span{font-size:10px}
 }
+
+/* Step 2 owns all measurement controls. Global selection is visible;
+   independent per-design/per-field units are tucked into sheet settings. */
+.measure-toolbar{display:flex;gap:10px;align-items:center;justify-content:space-between;
+ border:1px solid #3b506b;border-radius:11px;padding:9px 11px;
+ background:#12253a;margin:-4px 0 12px}
+.measure-toolbar label{font-size:12px;font-weight:750;color:#c8d8ee}
+.measure-toolbar select{width:150px;max-width:55%;min-height:38px;flex-shrink:0;
+ background:#0e1c30;border-color:#4d6581;font-size:12px;font-weight:700}
+.measure-entry{display:flex;align-items:center;gap:6px;width:100%}
+.measure-entry input{width:calc(100% - 72px);min-width:0;flex:1}
+.measure-entry select.field-unit{min-height:39px;width:65px;max-width:65px;flex:0 0 65px;
+ padding:7px 5px;font-size:12px;text-align:center}
+#previewSection #printerOptions{margin-top:16px}
+#previewSection #printerOptions .options-body>.hint:first-child{margin-top:0}
+.design-units{border:1px solid #394b63;border-radius:10px;background:#111b2a;padding:9px 11px}
+.design-units>summary{cursor:pointer;color:#d4e2f5;font-weight:750;font-size:12px;list-style:none}
+.design-units>summary::-webkit-details-marker{display:none}
+.design-units>summary:before{content:"⌄";color:#a896ff;margin-right:5px}
+.design-units[open]>summary:before{content:"⌃"}
+.design-unit-list{display:grid;gap:9px;margin-top:11px}
+.design-unit-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.design-unit-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+ color:#bacbe2;font-size:12px}
+.design-unit-row select{flex:0 0 138px;max-width:138px;min-height:36px;font-size:12px}
+@media(max-width:375px){
+ .measure-toolbar{gap:5px;padding:8px}
+ .measure-toolbar label{font-size:11px}
+ .measure-toolbar select{width:142px;font-size:11px}
+ .design-unit-row select{flex-basis:115px;max-width:115px;font-size:11px}
+ .measure-entry select.field-unit{width:56px;max-width:56px;flex-basis:56px}
+}
