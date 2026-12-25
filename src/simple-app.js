@@ -11,7 +11,8 @@ const state = {
   project: newProject(), result: { plans: [], errors: [] },
   page: 0, images: new Map(), busy: false, saving: null, toastTimer: null,
   initialized: false, extraCounts: {}, shapeMasks: null,
-  manualMode: false, drag: null, selectedKey: null, previewScale: 1, generation: 0
+  manualMode: false, drag: null, selectedKey: null, previewScale: 1, generation: 0,
+  shapeTimer: null
 };
 const clean = value => String(value ?? '').replace(/[&<>"']/g,
   ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[ch]);
@@ -102,6 +103,7 @@ function applyExtras(rectangularPlan) {
 }
 function recompute() {
   const generation = ++state.generation;
+  clearTimeout(state.shapeTimer);
   const project = state.project;
   const result = optimize(project);
   state.shapeMasks = null;
@@ -116,7 +118,9 @@ function recompute() {
       const id = b.parts?.front?.assetId;
       return !!project.assets[id]?.hasTransparency;
     })) {
-      optimizeContours(project, baseline).then(async enhanced => {
+      state.shapeTimer = setTimeout(() => {
+        if (generation !== state.generation || project !== state.project || state.manualMode) return;
+        optimizeContours(project, baseline).then(async enhanced => {
         if (!enhanced || generation !== state.generation || project !== state.project || state.manualMode) return;
         let shapePlan = enhanced.plan, counts = {};
         if (project.settings.fillExtras) {
@@ -132,7 +136,8 @@ function recompute() {
         state.page = Math.min(state.page,shapePlan.pages.length-1);
         render();
         persist();
-      }).catch(() => {});
+        }).catch(() => {});
+      }, 250);
     }
   } else {
     state.extraCounts = {};
