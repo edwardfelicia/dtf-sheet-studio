@@ -1,7 +1,7 @@
 {
-  "name": "DTF Sheet Studio — Free Gang Sheet Builder",
-  "short_name": "DTF Studio",
-  "description": "Private front/back garment pairing, smart DTF layout, profit calculations and 300 PPI PNG export.",
+  "name": "DTF Layout — Free 1-Meter Gang Sheet Builder",
+  "short_name": "DTF Layout",
+  "description": "Upload artwork, choose quantities and print sizes, automatically arrange a 1-meter film, and download printable PNGs.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
