@@ -41,6 +41,10 @@
       <div class="section-heading"><span class="step">2</span><div><h2>Your 1-meter sheet</h2><p id="sheetSubtitle">22 × 39 inches · ready for your designs</p></div></div>
       <div class="layout-status" id="layoutStatus" aria-live="polite">Add your designs to see how they fit.</div>
       <p id="extraSummary" class="extra-summary" hidden aria-live="polite"></p>
+      <div id="bgActionRow" class="bg-action-row" hidden>
+        <button id="bgOpenButton" type="button" class="secondary-button">✂ Remove background</button>
+        <span>For images with a solid background</span>
+      </div>
       <div class="sheet-area" id="sheetViewport">
         <canvas id="sheetCanvas" tabindex="0" aria-label="DTF film preview. Enable Move designs to drag artwork and customize the arrangement."></canvas>
       </div>
@@ -98,6 +102,47 @@
   </main>
   <footer>Free · No login · Files stay on your device. <a href="https://github.com/edwardfelicia/dtf-sheet-studio" target="_blank" rel="noopener noreferrer">Open source</a>.</footer>
 </div>
+<dialog id="bgDialog" class="bg-dialog" aria-labelledby="bgTitle">
+  <div class="bg-dialog-inner">
+    <div class="bg-head">
+      <div><h2 id="bgTitle">✂ Remove image background</h2>
+        <p>Auto-remove first. Touch up only if needed.</p></div>
+      <button id="bgClose" type="button" class="bg-close" aria-label="Close background editor">×</button>
+    </div>
+    <label class="bg-design-label" for="bgDesignSelect">Choose image
+      <select id="bgDesignSelect"></select>
+    </label>
+    <div class="bg-canvas-area">
+      <canvas id="bgCanvas" aria-label="Image cutout preview; manually erase or restore with finger or mouse"></canvas>
+    </div>
+    <p id="bgStatus" class="bg-status" role="status" aria-live="polite">
+      Background removal runs privately on your device.
+    </p>
+    <div class="bg-tool-row">
+      <button id="bgAuto" type="button" class="download-button">✦ Auto remove</button>
+      <button id="bgAi" type="button" class="secondary-button">✨ Improve with AI</button>
+    </div>
+    <details class="bg-details" id="bgTouchup">
+      <summary>✏ Fix manually (erase or restore)</summary>
+      <div class="bg-tools">
+        <div class="bg-tool-row">
+          <button id="bgErase" type="button" class="bg-mode active" aria-pressed="true">Erase</button>
+          <button id="bgRestore" type="button" class="bg-mode" aria-pressed="false">Restore</button>
+          <button id="bgUndo" type="button" class="secondary-button">↶ Undo</button>
+        </div>
+        <label for="bgBrushSize">Brush size
+          <input id="bgBrushSize" type="range" min="6" max="110" step="2" value="30">
+        </label>
+        <p class="hint">Drag on the picture with your finger or mouse. Erase removes unwanted background. Restore brings back missing parts of the design.</p>
+      </div>
+    </details>
+    <div class="bg-bottom">
+      <button id="bgApply" type="button" class="download-button" disabled>✓ Use this image</button>
+      <button id="bgCancel" type="button" class="secondary-button">Cancel</button>
+    </div>
+    <p class="hint">Check the transparent squares before applying. AI may need a large first-time download; the image is processed on this device.</p>
+  </div>
+</dialog>
 <div id="exportProgress" class="progress-backdrop" hidden role="status" aria-live="polite">
   <div class="progress-card"><strong id="progressTitle">Preparing print file…</strong><progress id="progressBar" value="0" max="100"></progress><p id="progressValue">0%</p></div>
 </div>
