@@ -34,7 +34,7 @@ Uploaded artwork is processed locally in the browser. The current layout is save
 
 ## Open source and hosting
 
-The core app has no runtime dependencies and uses plain HTML, CSS and JavaScript plus native Canvas, CompressionStream and IndexedDB APIs. Optional **AI background removal** loads Hugging Face Transformers.js (Apache-2.0) and the **BiRefNet Lite** model (MIT). The fp16 model is around **115 MB** on first use and may be too slow for older phones; an internet connection is needed to download it. The app processes images locally and does not send artwork to an inference API. The fast solid-color remover and manual correction work without downloading AI. See [third-party notices](THIRD_PARTY_NOTICES.md). The packing algorithm and PNG export code are in [src/](src/). MIT-licensed — see [LICENSE](LICENSE).
+The core app has no runtime dependencies and uses plain HTML, CSS and JavaScript plus native Canvas, CompressionStream and IndexedDB APIs. Optional **AI background removal** loads **ONNX Runtime Web** (MIT) and the **ISNet int8** model (Apache-2.0). The model is around **47 MB** on first use and may be too slow for older phones; an internet connection is needed to download it. The app processes images locally and does not send artwork to an inference API. The fast solid-color remover and manual correction work without downloading AI. See [third-party notices](THIRD_PARTY_NOTICES.md). The packing algorithm and PNG export code are in [src/](src/). MIT-licensed — see [LICENSE](LICENSE).
 
 This is a static website: no build command or paid service is required. For GitHub Pages, use Settings → Pages → Deploy from a branch → main → root folder.
 
