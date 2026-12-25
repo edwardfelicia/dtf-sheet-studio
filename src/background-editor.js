@@ -20,7 +20,7 @@ export function setupBackgroundEditor({getProject,onApply,onToast,autoEnabled=()
     busy=value;
     for(const id of ['bgAuto','bgAi','bgApply','bgDesignSelect','bgErase','bgRestore','bgUndo'])
       $(id).disabled=value;
-    if(!value){$('bgApply').disabled=!dirty;$('bgUndo').disabled=history.length===0}
+    if(!value){$('bgApply').disabled=!dirty||originalShown;$('bgUndo').disabled=history.length===0}
   }
   function modeSet(next){
     mode=next;
@@ -45,6 +45,8 @@ export function setupBackgroundEditor({getProject,onApply,onToast,autoEnabled=()
     $('bgZoomFit').disabled=zoom===1;
     $('bgCompare').textContent=originalShown?'👁 Show edited (after)':'👁 Show original (before)';
     $('bgCompare').setAttribute('aria-pressed',String(originalShown));
+    // An old/unedited view must never be mistaken for what will be applied.
+    $('bgApply').disabled=busy||!dirty||originalShown;
   }
   function redraw(){
     if(!source||!mask)return;
@@ -228,7 +230,7 @@ export function setupBackgroundEditor({getProject,onApply,onToast,autoEnabled=()
     redraw();status('Last edit undone.','good');
   }
   async function apply(){
-    if(!dirty||!image||!mask||busy)return;
+    if(!dirty||!image||!mask||busy||originalShown)return;
     busySet(true);status('Creating your full-resolution transparent PNG…');
     try{
       const w=image.naturalWidth,h=image.naturalHeight;
