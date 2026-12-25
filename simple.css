@@ -212,3 +212,43 @@ footer{text-align:center;color:#8497af;font-size:11px;padding:22px 12px}
 
 .input-pair .measure-field{display:grid;gap:5px;min-width:0}
 .input-pair .measure-field>label{font-size:12px;color:#bcc9dc;font-weight:650}
+
+/* Inspection stays inside Step 2 and never alters print dimensions. */
+.zoom-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:3px 0 9px;flex-wrap:wrap}
+.zoom-name{font-size:12px;font-weight:700;color:#b9c9e1}
+.zoom-actions{display:flex;align-items:center;gap:5px}
+.zoom-actions button{min-width:38px;height:38px;padding:3px 9px;border:1px solid #4c5d79;
+ background:#25354d;color:#f0f5ff;border-radius:9px;font-size:16px;font-weight:800}
+.zoom-actions button:last-child{font-size:12px;min-width:42px}
+.zoom-actions button:disabled{opacity:.35}
+.zoom-actions output{min-width:50px;text-align:center;font-size:12px;color:#d7e5f7;font-weight:750;font-variant-numeric:tabular-nums}
+.sheet-area{display:block;text-align:center;max-height:min(580px,66dvh);overflow:auto;
+ overscroll-behavior:contain;touch-action:pan-x pan-y;scrollbar-width:thin}
+#sheetCanvas{display:block;flex:none;margin:0 auto;touch-action:pan-x pan-y}
+#sheetCanvas.can-move{touch-action:none}
+.auto-bg-setting{display:inline-flex;align-items:center;gap:7px;min-height:37px;
+ border:1px solid #47576e;border-radius:9px;padding:6px 9px;
+ color:#d1e0f2;background:#1b2c40;font-size:11px;font-weight:700;cursor:pointer}
+.auto-bg-setting input{width:17px;height:17px;accent-color:#34baa0}
+.auto-bg-setting strong{font-size:11px;color:#f5cf9f;font-weight:800}
+.auto-bg-setting:has(input:checked) strong{color:#a7ffdb}
+.bg-action-row{justify-content:space-between}
+.bg-canvas-area{display:block;text-align:center;max-height:45dvh;min-height:180px;
+ overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y;scrollbar-width:thin}
+#bgCanvas{display:block;width:auto;height:auto;max-width:none;max-height:none;margin:0 auto;
+ touch-action:pan-x pan-y}
+#bgCanvas.manual-edit{touch-action:none;cursor:crosshair}
+.bg-zoom-toolbar{margin:0}
+.bg-compare{font-size:12px;min-height:36px;padding:7px 10px;justify-self:start}
+.bg-compare[aria-pressed="true"]{background:#3b5470;border-color:#85b8ed}
+@media(max-width:840px){
+ .sheet-area{max-height:58dvh}
+ .zoom-actions button{min-height:39px;min-width:39px}
+ .bg-canvas-area{max-height:39dvh;min-height:150px}
+}
+@media(max-width:375px){
+ .zoom-name{font-size:11px}
+ .bg-action-row{gap:7px}
+ .bg-action-row #bgOpenButton{flex:1}
+ .auto-bg-setting{flex:1;justify-content:center;padding:6px;font-size:10px}
+}
