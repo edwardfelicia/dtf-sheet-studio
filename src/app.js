@@ -360,7 +360,15 @@ function renderSelected() {
 }
 function renderPreflight() {
   const container = $('preflight'), plan = currentPlan(), page = currentPage();
-  if (!page) { container.className='alert';container.textContent='Waiting for design sets. Print checks will appear here.';return; }
+  if (!page) {
+    const problems=[...state.result.errors,...(plan?.errors||[])];
+    container.className='alert '+(problems.length?'bad':'');
+    container.textContent=problems.length?problems.slice(0,6).join(' | '):
+      'Waiting for design sets. Upload front and/or back art and set your shirt quantity.';
+    $('unfitWarning').hidden=!problems.length;
+    if(problems.length)$('unfitWarning').textContent=problems.slice(0,6).join(' | ');
+    return;
+  }
   const pf=preflight(state.project,plan,state.page), summary = [];
   if (pf.blockers.length) summary.push('<strong>Must fix before export</strong><ul>'+
     pf.blockers.slice(0,10).map(x=>'<li>'+escapeHtml(x)+'</li>').join('')+'</ul>');
@@ -561,7 +569,10 @@ function renderDemoImage(role) {
   const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
   ctx.clearRect(0,0,w,h);
   ctx.fillStyle='#f1f6ff';ctx.strokeStyle='#2c718b';ctx.lineWidth=w/95;
-  ctx.beginPath();ctx.roundRect(w*.1,h*.14,w*.8,h*.72,w*.12);ctx.stroke();
+  ctx.beginPath();
+  if (typeof ctx.roundRect === 'function') ctx.roundRect(w*.1,h*.14,w*.8,h*.72,w*.12);
+  else ctx.rect(w*.1,h*.14,w*.8,h*.72);
+  ctx.stroke();
   ctx.textAlign='center';ctx.fillStyle='#2d86a2';ctx.font='900 '+(w*.13)+'px sans-serif';
   ctx.fillText(role==='back'?'CUSTOM PRINT':'FRONT DESIGN',w/2,h*.49);
   ctx.fillStyle='#6f6bef';ctx.font='bold '+(w*.05)+'px sans-serif';
