@@ -97,6 +97,7 @@ export function setupBackgroundEditor({getProject,onApply,onToast}){
   async function automatic(){
     if(busy||!source)return;
     busySet(true);status('Removing background automatically…');
+    let complex=false;
     try{
       const img=source.getContext('2d',{willReadFrequently:true})
         .getImageData(0,0,source.width,source.height);
@@ -104,8 +105,12 @@ export function setupBackgroundEditor({getProject,onApply,onToast}){
       setAlpha(result.alpha);
       status('Plain background removed. Check the squares; use AI or touch up if anything is missing.','good');
     }catch(error){
-      status('The backdrop is not a clear solid color. Try “Improve with AI” or use manual touch-up.','error');
+      complex=true;
+      status('This image has a complex background. Free AI can help remove it automatically.','error');
     }finally{busySet(false)}
+    // First try instant, offline color removal; for complex images offer
+    // powerful AI automatically, but ask before downloading ~115 MB.
+    if(complex && source && dialog.open) await ai();
   }
   async function ai(){
     if(busy||!source)return;
