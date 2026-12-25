@@ -14,7 +14,7 @@ const state = {
   page: 0, images: new Map(), busy: false, saving: null, toastTimer: null,
   initialized: false, extraCounts: {}, shapeMasks: null,
   manualMode: false, drag: null, selectedKey: null, previewScale: 1, generation: 0,
-  shapeTimer: null, zoom: 1, pinch: null
+  shapeTimer: null, zoom: 1, pinch: null, pan: null, hitCanvas: null
 };
 const clean = value => String(value ?? '').replace(/[&<>"']/g,
   ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[ch]);
@@ -264,6 +264,9 @@ function drawPreview() {
   const h = Math.max(1, Math.round(settings.sheetH * scale));
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   state.previewScale = scale;
+  viewport.classList.toggle('is-zoomed', state.zoom > 1);
+  viewport.classList.toggle('is-panning', !!state.pan);
+  canvas.classList.toggle('is-zoomed', state.zoom > 1);
   canvas.classList.toggle('can-move', state.manualMode);
   canvas.classList.toggle('dragging', !!state.drag);
   canvas.style.width = w + 'px';
@@ -317,19 +320,69 @@ function setZoom(next,anchor=null) {
   viewport.scrollLeft+=(nextRect.left+ratioX*nextRect.width)-(viewportRect.left+focusX);
   viewport.scrollTop+=(nextRect.top+ratioY*nextRect.height)-(viewportRect.top+focusY);
   $('zoomLabel').textContent=target===1?'Fit':Math.round(target*100)+'%';
+  $('arrangeHint').textContent=target>1?
+    (state.manualMode?
+      'Drag visible artwork to move it. Drag empty film to pan on phone or PC.' :
+      'Drag with one finger or the mouse to pan around the sheet.') :
+    'Zoom to inspect the sheet; print dimensions stay unchanged.';
   $('zoomOut').disabled=target<=1;
   $('zoomIn').disabled=target>=4;
   $('zoomFit').disabled=target===1;
+}
+// Mouse or one-finger drag pans zoomed film, including in Move designs mode
+// when the pointer is NOT on visible ink. Panning never edits print positions.
+function stopSheetPan(event=null) {
+  const pan=state.pan;
+  if(!pan || (event&&event.pointerId!==pan.id))return;
+  const viewport=$('sheetViewport');
+  if(viewport.hasPointerCapture?.(pan.id)){
+    try{viewport.releasePointerCapture(pan.id)}catch(_){}
+  }
+  state.pan=null;
+  viewport.classList.remove('is-panning');
+}
+function bindSheetPan() {
+  const viewport=$('sheetViewport');
+  viewport.addEventListener('pointerdown',event=>{
+    if(state.zoom<=1||state.busy||state.drag||state.pinch||state.pan)return;
+    if(event.button!==0||(event.pointerType==='touch'&&!event.isPrimary))return;
+    state.pan={id:event.pointerId,x:event.clientX,y:event.clientY,
+      scrollLeft:viewport.scrollLeft,scrollTop:viewport.scrollTop};
+    viewport.setPointerCapture(event.pointerId);
+    viewport.classList.add('is-panning');
+    event.preventDefault();
+  });
+  viewport.addEventListener('pointermove',event=>{
+    const p=state.pan;
+    if(!p||p.id!==event.pointerId||state.pinch)return;
+    viewport.scrollLeft=p.scrollLeft-(event.clientX-p.x);
+    viewport.scrollTop=p.scrollTop-(event.clientY-p.y);
+    event.preventDefault();
+  });
+  viewport.addEventListener('pointerup',stopSheetPan);
+  viewport.addEventListener('pointercancel',stopSheetPan);
+  viewport.addEventListener('lostpointercapture',event=>{
+    if(state.pan?.id===event.pointerId)stopSheetPan(event);
+  });
 }
 function bindSheetPinch() {
   const viewport=$('sheetViewport');
   const distance=(a,b)=>Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
   viewport.addEventListener('touchstart',event=>{
-    if(state.manualMode||event.touches.length!==2)return;
+    if(event.touches.length!==2)return;
+    stopSheetPan();
+    if(state.drag) {
+      const id=state.drag.id;
+      pointerCancel({pointerId:id});
+      const canvas=$('sheetCanvas');
+      if(canvas.hasPointerCapture?.(id)){
+        try{canvas.releasePointerCapture(id)}catch(_){}
+      }
+    }
     state.pinch={distance:distance(event.touches[0],event.touches[1]),startZoom:state.zoom};
   },{passive:true});
   viewport.addEventListener('touchmove',event=>{
-    if(state.manualMode||!state.pinch||event.touches.length!==2)return;
+    if(!state.pinch||event.touches.length!==2)return;
     event.preventDefault();
     const d=distance(event.touches[0],event.touches[1]);
     const bounds=viewport.getBoundingClientRect();
@@ -373,7 +426,10 @@ function render() {
   renderDesignUnits();
   $('ppi').value = String(s.ppi); $('rotate').checked = s.rotate !== false;
   $('settingsLabel').textContent = shownSize(s);
-  $('sheetSubtitle').textContent = pxIn(s);
+  const defaultFilm=Math.abs(s.sheetW-DEFAULTS.sheetW)<.00001 &&
+    Math.abs(s.sheetH-DEFAULTS.sheetH)<.00001;
+  $('sheetSubtitle').textContent=pxIn(s)+(defaultFilm?' · default size':' · custom size');
+  $('resetFilmSize').disabled=defaultFilm;
   const requested = count();
   const check = currentProblems();
   const ready = !!plan?.pageCount && requested > 0 && check.blockers.length === 0;
@@ -414,10 +470,14 @@ function render() {
     'Transparent PNG · ' + s.ppi + ' PPI · ' + shownSize(s) +
     '. Please confirm this format with the printing shop.';
   $('arrangeHint').textContent = state.manualMode ?
-    'Drag a design with your finger or mouse. The app will reject overlapping or out-of-bounds placements.' :
+    (state.zoom>1 ?
+      'Drag visible artwork to move it. Drag empty film to pan, using a finger or mouse.' :
+      'Drag visible artwork to move it. Zoom in to pan around empty film.') :
+    state.zoom>1 ?
+      'Drag the zoomed film with a finger or mouse to pan. Nothing will move unless you enable Move designs.' :
     ready ? (plan.shapeAware ?
       'Transparent shapes can fit inside each other\'s empty areas. Design sizes are unchanged.' :
-      'Auto-arrange fills space using artwork rectangles. Use Move designs to adjust manually.') :
+      'Auto-arrange fits images efficiently. Enable Move designs only when needed.') :
     'The app will automatically arrange your designs after upload.';
   if (check.blockers.length && requested) {
     showNotice(check.blockers.map(x => x.replace(/front\/back kit/g, 'design').replace(/front\/back/g, 'design')), 'warn');
@@ -535,11 +595,37 @@ function updateSettings(event) {
   recompute();
 }
 
+function visibleInkAt(p,x,y) {
+  if(x<p.x||y<p.y||x>p.x+p.w||y>p.y+p.h)return false;
+  // The transparent hole in a star, outline or ring is empty film, not a
+  // draggable rectangular picture. Inspect local image alpha at pointer-down.
+  if(!state.project.assets[p.assetId]?.hasTransparency)return true;
+  const img=imageFor(p.assetId);
+  if(!img?.complete||!img.naturalWidth)return true;
+  const u=(x-p.x)/p.w,v=(y-p.y)/p.h;
+  const su=p.rotated?v:u,sv=p.rotated?1-u:v;
+  const c=p.crop||{x:0,y:0,w:img.naturalWidth,h:img.naturalHeight};
+  const sx=c.x+Math.max(0,Math.min(1,su))*c.w;
+  const sy=c.y+Math.max(0,Math.min(1,sv))*c.h;
+  try{
+    if(!state.hitCanvas){
+      state.hitCanvas=document.createElement('canvas');
+      state.hitCanvas.width=3;state.hitCanvas.height=3;
+    }
+    const ctx=state.hitCanvas.getContext('2d',{willReadFrequently:true});
+    ctx.clearRect(0,0,3,3);
+    ctx.drawImage(img,sx-1.5,sy-1.5,3,3,0,0,3,3);
+    const data=ctx.getImageData(0,0,3,3).data;
+    for(let i=3;i<data.length;i+=4)if(data[i]>24)return true;
+    return false;
+  }catch(_){
+    return true; // degrade safely if a browser blocks alpha sampling
+  }
+}
 function targetAt(x,y) {
   const page=currentSheet();
   if(!page)return null;
-  return [...page.placements].reverse().find(p=>
-    x>=p.x&&y>=p.y&&x<=p.x+p.w&&y<=p.y+p.h)||null;
+  return [...page.placements].reverse().find(p=>visibleInkAt(p,x,y))||null;
 }
 function pointerDown(event) {
   if (!state.manualMode || state.busy || event.button!==0 || !currentSheet()) return;
@@ -553,6 +639,7 @@ function pointerDown(event) {
     originalX:piece.x,originalY:piece.y};
   canvas.setPointerCapture(event.pointerId);
   event.preventDefault();
+  event.stopPropagation(); // never pan the viewport while holding visible art
   drawPreview();
 }
 function pointerMove(event) {
@@ -728,6 +815,21 @@ function bind() {
   });
   for (const name of ['sheetW', 'sheetH', 'margin', 'gap', 'ppi', 'rotate'])
     $(name).addEventListener('change', updateSettings);
+  $('editFilmSize').addEventListener('click',()=>{
+    $('printerOptions').open=true;
+    $('printerOptions').scrollIntoView({behavior:'smooth',block:'nearest'});
+    $('sheetW').focus({preventScroll:true});
+  });
+  $('resetFilmSize').addEventListener('click',()=>{
+    const settings={...state.project.settings,sheetW:DEFAULTS.sheetW,sheetH:DEFAULTS.sheetH};
+    if(!sheetValid(settings)){
+      toast('Reset needs smaller safe edges. Adjust the printer margins first.',true);
+      return;
+    }
+    state.project.settings=settings;
+    state.page=0;clearManual();recompute();
+    toast('Film size reset to 22 × 39 inches.');
+  });
   $('unitSelect').addEventListener('change', event => {
     const selected = event.target.value;
     if (!VALID_UNITS.includes(selected)) return;
@@ -778,13 +880,15 @@ function bind() {
   $('moveButton').addEventListener('click', () => {
     state.manualMode = !state.manualMode;
     state.pinch = null;
+    stopSheetPan();
     state.selectedKey = null;
     render();
     if (state.manualMode) toast('Drag designs in the film preview. Tap Done moving when finished.');
   });
   $('zoomIn').addEventListener('click',()=>setZoom(state.zoom+.5));
   $('zoomOut').addEventListener('click',()=>setZoom(state.zoom-.5));
-  $('zoomFit').addEventListener('click',()=>setZoom(1));
+  $('zoomFit').addEventListener('click',()=>{stopSheetPan();setZoom(1);});
+  bindSheetPan();
   bindSheetPinch();
   $('prevPage').addEventListener('click', () => { state.page = Math.max(0, state.page - 1);render(); });
   $('nextPage').addEventListener('click', () => {
@@ -808,6 +912,7 @@ function bind() {
     clearManual();
     state.zoom=1;
     state.pinch=null;
+    stopSheetPan();
     $('zoomLabel').textContent='Fit';
     $('zoomOut').disabled=true;
     $('zoomIn').disabled=false;
