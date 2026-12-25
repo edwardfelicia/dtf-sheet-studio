@@ -196,7 +196,7 @@
         <div class="alert" id="preflight">Waiting for artwork.</div>
         <p class="help" style="margin-top:10px">A clear preflight does not guarantee DTF compatibility. The printer still controls color profiling, RIP, white underbase and heat-transfer settings.</p>
       </section>
-      <section class="panel">
+      <section class="panel" id="exportPanel">
         <div class="panel-title"><h2>Export this sheet</h2><span class="chip">Step 3</span></div>
         <button class="positive full" id="exportPNG">↓ Transparent PNG for printer</button>
         <button class="primary full" id="exportAll" style="margin-top:9px">↓ All sheets as ZIP</button>
@@ -225,6 +225,11 @@
   </div>
   <footer>Built with open web standards. Free · No subscriptions · No third-party image uploads · MIT open source.<br>Layout optimization uses rectangular visible-art boundaries, not perfect irregular-shape nesting. Print production requires approval from your supplier.</footer>
 </div>
+<nav class="mobile-nav" aria-label="Quick sections">
+  <a href="#bundleEditor">＋ Designs</a>
+  <a href="#layoutPanel">▦ Sheet</a>
+  <a href="#exportPanel">↓ Export</a>
+</nav>
 <div id="progressDialog" hidden role="status" aria-live="polite"><div><h2 id="progressMessage">Preparing PNG…</h2><p class="help" style="margin:10px">Rendering in strips to reduce memory usage.</p><progress id="progressValue" max="100" value="0"></progress><p id="progressPercent" style="margin-top:9px">0%</p></div></div>
 <div id="toast" hidden aria-live="polite"></div>
 <script type="module" src="./src/app.js"></script>
