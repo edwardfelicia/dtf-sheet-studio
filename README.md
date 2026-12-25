@@ -1,40 +1,87 @@
-# DTF Sheet Studio
+# DTF Sheet Studio v2
 
-Free browser-based DTF gang-sheet layout tool. Designed for phone and desktop, no login or paid API.
+**Free, private DTF gang-sheet builder for small shirt businesses.** Plan a 1-meter film, pair fronts and backs for each shirt, estimate profit, and export transparent high-resolution PNGs. Works on phone and desktop with no account, subscriptions, paid API, or artwork uploads to a server.
 
-## Open the app
+Website (once GitHub Pages is enabled): https://edwardfelicia.github.io/dtf-sheet-studio/
 
-Once GitHub Pages is enabled, visit **https://edwardfelicia.github.io/dtf-sheet-studio/**.
+> IMPORTANT: This software cannot certify files for a particular DTF printer. Confirm dimensions, margins, cutting space, accepted file format, RIP mirroring, RGB/CMYK requirements, color profiling, white ink and print sample with the shop before paid printing.
 
-## Quick start
+## Quick start / Madaling gamitin
 
-1. Select your printer's sheet dimensions (default 22 × 39 inches).
-2. Upload PNG artwork with a transparent background (JPG and WebP are also supported, but opaque backgrounds remain opaque).
-3. Set the desired print dimensions of each image, duplicate as necessary, and choose **Auto-arrange**.
-4. Review placement and effective resolution. Download a transparent sheet PNG, or save an editable JSON backup.
-5. Have the print shop confirm sheet size, safe margins, image format, and color requirements **before using the export for paid printing**.
+1. Open the website on phone or PC.
+2. Select the printing shop's film size (default **22 × 39 inches**, about 1 meter long), margins and cutting gap.
+3. Under **Create shirt design set**, upload a front and/or back artwork. Transparent PNG is strongly recommended. Specify each design's **visible printed width** and the **quantity of complete shirts**.
+4. Select **Add set to order**. Repeat for other designs, or insert a reusable template.
+5. Compare three layout plans and choose the arrangement using the fewest sheets. Each shirt's front and back remain paired on the same sheet.
+6. Check the **Profit dashboard** and **Print quality checks**. Drag individual pieces to reposition or rotate when needed.
+7. Download the current sheet as a **transparent PNG**, or **All sheets as ZIP** for multi-sheet orders. The **watermarked proof is NOT for printing**.
+8. Download a **Project backup** (.json) to work on another phone/PC, or use local saved orders.
 
-## Features
+Click **Try demo** for a sample order without uploading personal artwork.
 
-- 22 × 39 and 22 × 40 inch presets, plus custom sizes and margins
-- PNG/JPG/WebP import, duplicate, drag, resize, auto-arrange
-- 150/300 PPI output dimensions and approximate source-resolution warnings
-- Local browser-based processing; downloadable PNG and editable JSON project files
-- Responsive interface for phone and desktop; basic offline cache after the first online visit
+## Included features
 
-## Known limitations
+- Front/back pairing with optional sleeve prints or neck labels and exact quantities.
+- MaxRects-inspired rectangle packing, optional 90-degree rotation, 4 candidate layouts and safe cutting gaps.
+- Safe transparent-edge trimming based on visible image alpha, with approximate bounds and padding.
+- Manual drag, numeric positioning, rotate and reset options.
+- Overlap, safe margin and cutting-gap checks that block invalid printing.
+- Approximate effective PPI checks and warnings for opaque backgrounds.
+- True-size 150/300 PPI transparent RGB PNG export with PNG pixel-density (pHYs) metadata.
+- Stripe-based streaming PNG compression to reduce giant-canvas memory use; multi-sheet ZIP.
+- A watermarked, low-resolution proof image that cannot be confused with a production file.
+- Estimated garment revenue, print sheets, shirt/press/other costs, gross profit and margin.
+- Local reusable design templates, order autosaves and portable JSON backups.
+- Per-sheet production checklist (design, printer approval, print, cut, press, pack).
+- Offline-capable Progressive Web App shell after first successful online visit.
+- Zero runtime dependencies. No backend or server account. MIT open source.
 
-- The PNG export does not embed a guaranteed physical-size/DPI metadata tag; the printing shop must set/check physical print dimensions using the chosen preset and pixel count.
-- 300 PPI at 22 × 39 inches is 6600 × 11700 pixels and may exceed phone memory. Use a desktop if export fails.
-- Export is RGB PNG, not CMYK or PSD. It does not remove image backgrounds, perform color separation, or automatically prevent overlaps.
-- Coverage is summed bounding-box area, not actual ink coverage, and can exceed 100% if images overlap.
-- Project files include copies of images as embedded data; treat them as private and keep backups.
-- Printer approval and a successful test print are required before treating any file as production-ready.
+## What the percentages mean
 
-## Deploy
+Sheet coverage is the area of the artwork's visible **bounding rectangles** divided by usable sheet area. It is not colored ink coverage, a guaranteed global optimum, or proof of profit. The app does not irregularly nest silhouettes.
 
-This repository is a static site. In GitHub **Settings → Pages**, choose **Deploy from a branch**, branch `main`, folder `/ (root)`, then Save. The site will appear at the URL above after deployment succeeds. No build step is needed.
+To prevent stranded pieces, a garment is counted only if every required front/back/extra print fits on one sheet. If a complete garment cannot fit, the app reports an error rather than printing just its front.
 
-## Privacy and license
+**Cost model:**
 
-Art is processed locally in the browser, without an app backend, accounts or telemetry. Files are downloaded to your device. MIT licensed; see [LICENSE](LICENSE).
+- Revenue = completed shirts per design × their selling price, summed across designs.
+- Print cost = number of sheets × entered sheet printing cost.
+- Garment costs = completed shirts × entered blank shirt, pressing and other per-shirt costs.
+- Gross profit = revenue minus print cost and garment costs.
+- Gross margin = gross profit divided by revenue.
+- Potential avoided layout fees = number of artwork roles × old layout fee (separate, NOT added to gross profit).
+
+Default peso prices are examples and must be replaced with actual numbers.
+
+## Ask your DTF printing shop
+
+- Are exact film dimensions 22 × 39 inches? What is the actual printable area?
+- Do you accept transparent RGB PNG (or do you require another format)?
+- What minimum gaps/margins and effective resolution do you need?
+- Will the RIP handle mirroring, white ink underbase and color profiles?
+- Will you waive any per-design layout fees for prepared gang sheets?
+- Can we test one generated file before commercial production?
+
+Use the [English + Tagalog printer checklist](PRINTER_CHECKLIST.md).
+
+## Limitations and privacy
+
+All uploaded art is processed locally in-browser. Files, projects and templates remain on that device in IndexedDB, not on a server. **Clearing browser data can erase saved work**: make portable backups. There is no cloud sync, so projects must be moved manually between phone and PC.
+
+A 22 × 39-inch sheet at 300 PPI is 6600 × 11700 pixels (about 77 million pixels). Stripe-based PNG export lowers memory use but does not guarantee success on older phones. Use a PC for very large/critical print jobs or download sheets separately.
+
+This app does **not** remove opaque backgrounds, make CMYK/PSD output, add a printer white underbase, perform garment-mirroring automatically, guarantee DTF colors, or replace the supplier's RIP software. Transparent-edge trimming is approximate and should be inspected.
+
+Rotating artwork changes orientation, **not** mirroring. Actual heat-transfer settings and printing compatibility depend on the supplier.
+
+## Host with GitHub Pages
+
+This repo is a complete static site, with no build command. To enable a public URL, go to this repository's Settings → Pages, select **Deploy from a branch**, choose **main** with folder **/(root)**, and Save.
+
+After a successful deployment: https://edwardfelicia.github.io/dtf-sheet-studio/
+
+Run local automated tests with **npm test** (Node 22 or newer). Check syntax with **npm run check**. To preview the site locally, start a static HTTP server such as Python's built-in http.server on port 8080, then visit localhost:8080.
+
+## License
+
+[MIT](LICENSE). Free to use, modify, host, and share. Contributions welcome.
