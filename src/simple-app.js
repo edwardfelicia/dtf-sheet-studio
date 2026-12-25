@@ -358,6 +358,8 @@ function render() {
   $('bgActionRow').hidden = !state.project.bundles.length;
   $('bgOpenButton').textContent = opaqueCount ? '✂ Remove background' : '✂ Edit background';
   const s = state.project.settings, plan = currentPlan();
+  $('bgAutoEnabled').checked = s.autoRemoveBg === true;
+  $('bgAutoState').textContent = s.autoRemoveBg === true ? 'On' : 'Off';
   $('unitSelect').value = unit();
   for (const id of ['sheetW','sheetH','margin','gap']) {
     const fieldUnit = unitFor(id);
@@ -703,9 +705,18 @@ function bind() {
       clearManual();
       recompute();
     },
-    onToast: (message) => toast(message)
+    onToast: (message) => toast(message),
+    autoEnabled: () => state.project.settings.autoRemoveBg === true
   });
   $('bgOpenButton').addEventListener('click', () => backgroundEditor.open());
+  $('bgAutoEnabled').addEventListener('change', event => {
+    state.project.settings.autoRemoveBg = !!event.target.checked;
+    $('bgAutoState').textContent = event.target.checked ? 'On' : 'Off';
+    persist();
+    toast(event.target.checked ?
+      'Auto-remove enabled for opening artwork. You must still approve any cutout.' :
+      'Auto-remove turned off. Your artwork will be left untouched unless you edit it.');
+  });
   $('uploadInput').addEventListener('change', event => {
     addFiles([...event.target.files]);
     event.target.value = '';
