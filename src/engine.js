@@ -291,7 +291,10 @@ export function preflight(project, plan, pageIndex = 0) {
     else if (effectivePpi < ppi - 1) warnings.push('Below selected output resolution (' + Math.floor(effectivePpi) + ' PPI): ' + asset.name + '.');
     if (!asset.hasTransparency) warnings.push('Opaque image/background will print: ' + asset.name + '.');
   }
-  for (let i = 0; i < placements.length; i++) for (let j = i + 1; j < placements.length; j++) {
+  // Shape-aware pages have been checked against dilated opaque-image masks.
+  // Their image rectangles can overlap safely where the artwork is transparent.
+  // The browser editor rechecks the masks before accepting manual changes.
+  if (!page.maskVerified) for (let i = 0; i < placements.length; i++) for (let j = i + 1; j < placements.length; j++) {
     const a = placements[i], b = placements[j];
     const intersect = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
     const vertical = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
