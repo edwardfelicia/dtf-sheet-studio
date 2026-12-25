@@ -1,6 +1,7 @@
 import { DEFAULTS, VERSION, ROLES, sheetValid } from './engine.js';
 const DB = 'dtf-sheet-studio-v2';
 const STORE = 'projects';
+const TEMPLATES = 'templates';
 export const makeId = () => 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9);
 export function newProject() {
   return { version: VERSION, id: makeId(), title: 'My DTF order', settings: { ...DEFAULTS },
@@ -9,23 +10,27 @@ export function newProject() {
 function openDb() {
   return new Promise((resolve, reject) => {
     if (!('indexedDB' in window)) { reject(Error('Local database unavailable')); return; }
-    const req = indexedDB.open(DB, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' });
+    const req = indexedDB.open(DB, 2);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE, { keyPath: 'id' });
+      if (!req.result.objectStoreNames.contains(TEMPLATES)) req.result.createObjectStore(TEMPLATES, { keyPath: 'id' });
+    };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error || Error('IndexedDB unavailable'));
   });
 }
-async function transaction(mode, task) {
+async function transaction(mode, task, target = STORE) {
   const db = await openDb();
   return await new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, mode);
-    const store = tx.objectStore(STORE);
+    const tx = db.transaction(target, mode);
+    const store = tx.objectStore(target);
     const req = task(store);
-    req.onsuccess = () => resolve(req.result);
+    let result;
+    req.onsuccess = () => { result = req.result; };
     req.onerror = () => reject(req.error || Error('Database request failed'));
     tx.onerror = () => reject(tx.error || Error('Database transaction failed'));
-    tx.oncomplete = () => db.close();
-    tx.onabort = () => db.close();
+    tx.oncomplete = () => { db.close(); resolve(result); };
+    tx.onabort = () => { db.close(); reject(tx.error || Error('Transaction aborted')); };
   });
 }
 export async function saveLocal(project) {
@@ -126,4 +131,30 @@ export async function importArtwork(file) {
   };
   return { id: makeId(), name: file.name, src, pixelW: W, pixelH: H,
     hasTransparency, crop: hasTransparency ? crop : { x: 0, y: 0, w: W, h: H } };
+}
+
+
+// Reusable shirt design sets stay local as separate templates, not cloud uploads.
+export async function saveTemplate(bundle, allAssets) {
+  if (!bundle || !bundle.parts) throw Error('No design set to save.');
+  const assets = {};
+  for (const part of Object.values(bundle.parts)) {
+    if (!part?.assetId || !allAssets[part.assetId]) continue;
+    assets[part.assetId] = allAssets[part.assetId];
+  }
+  const template = { id: makeId(), name: bundle.name, createdAt: Date.now(),
+    bundle: structuredClone(bundle), assets };
+  await transaction('readwrite', store => store.put(template), TEMPLATES);
+  return template.id;
+}
+export async function listTemplates() {
+  const data = await transaction('readonly', store => store.getAll(), TEMPLATES);
+  return data.map(t => ({ id:t.id, name:t.name, createdAt:t.createdAt }))
+    .sort((a,b)=>b.createdAt-a.createdAt);
+}
+export async function openTemplate(id) {
+  return await transaction('readonly', store => store.get(id), TEMPLATES);
+}
+export async function removeTemplate(id) {
+  await transaction('readwrite', store => store.delete(id), TEMPLATES);
 }
