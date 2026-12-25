@@ -3,13 +3,15 @@
 import { DEFAULTS, optimize, preflight, sheetValid, fillRemaining } from './engine.js';
 import { newProject, makeId, importArtwork, saveLocal, openLocal, parseProject } from './storage.js';
 import { drawPlacement, exportPng, zipPngFiles, download } from './export.js';
+import { optimizeContours, validateContours, addContourExtras } from './shape-engine.js';
 
 const $ = id => document.getElementById(id);
 const STORE_KEY = 'dtf-simple-current-project';
 const state = {
   project: newProject(), result: { plans: [], errors: [] },
   page: 0, images: new Map(), busy: false, saving: null, toastTimer: null,
-  initialized: false, extraCounts: {}
+  initialized: false, extraCounts: {}, shapeMasks: null,
+  manualMode: false, drag: null, selectedKey: null, previewScale: 1, generation: 0
 };
 const clean = value => String(value ?? '').replace(/[&<>"']/g,
   ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[ch]);
@@ -59,18 +61,81 @@ function currentProblems() {
   });
   return { blockers: unique(blockers), warnings: unique(warnings) };
 }
-function recompute() {
-  state.result = optimize(state.project);
-  state.extraCounts = {};
-  if (state.project.settings.fillExtras && state.result.plans.length && !state.result.errors.length) {
-    const original = state.result.plans[0];
-    const extra = fillRemaining(state.project, original, 100);
-    if (extra.added) {
-      state.result.plans[0] = extra.plan;
-      state.extraCounts = extra.extraCounts;
-    } else {
-      state.project.settings.fillExtras = false;
+function clearManual() {
+  state.project.manuals = {};
+  state.manualMode = false;
+  state.selectedKey = null;
+  state.drag = null;
+}
+function manualId(plan, page, piece) {
+  return plan.id + ':' + page.index + ':' + piece.key;
+}
+function restoreManual(plan, masks = null) {
+  const saved = state.project.manuals || {};
+  for (const page of plan.pages) {
+    const originals = page.placements.map(p => ({p,x:p.x,y:p.y}));
+    for (const p of page.placements) {
+      const move = saved[manualId(plan, page, p)];
+      if (!move) continue;
+      const x = Number(move.x), y = Number(move.y);
+      if (Number.isFinite(x) && Number.isFinite(y)) {p.x = x;p.y = y;}
     }
+    const valid = plan.shapeAware && masks
+      ? validateContours(state.project,plan,page.index,masks)
+      : preflight(state.project,plan,page.index).blockers.length === 0;
+    if (!valid) {
+      for (const old of originals) {old.p.x=old.x;old.p.y=old.y;}
+      for (const p of page.placements) delete saved[manualId(plan,page,p)];
+    }
+  }
+}
+function applyExtras(rectangularPlan) {
+  state.extraCounts = {};
+  if (!state.project.settings.fillExtras) return rectangularPlan;
+  const extra = fillRemaining(state.project, rectangularPlan, 100);
+  if (extra.added) {
+    state.extraCounts = extra.extraCounts;
+    return extra.plan;
+  }
+  state.project.settings.fillExtras = false;
+  return rectangularPlan;
+}
+function recompute() {
+  const generation = ++state.generation;
+  const project = state.project;
+  const result = optimize(project);
+  state.shapeMasks = null;
+  state.result = result;
+  if (result.plans.length && !result.errors.length) {
+    const baseline = result.plans[0];
+    state.result.plans[0] = applyExtras(baseline);
+    restoreManual(state.result.plans[0]);
+    // Transparent PNG silhouettes can interlock where rectangular art cannot.
+    // The normal packing remains immediately usable as a safe fallback.
+    if (project.bundles.some(b => {
+      const id = b.parts?.front?.assetId;
+      return !!project.assets[id]?.hasTransparency;
+    })) {
+      optimizeContours(project, baseline).then(async enhanced => {
+        if (!enhanced || generation !== state.generation || project !== state.project || state.manualMode) return;
+        let shapePlan = enhanced.plan, counts = {};
+        if (project.settings.fillExtras) {
+          const extra = await addContourExtras(project,shapePlan,enhanced.masks,45);
+          if (!extra || generation !== state.generation || project !== state.project || state.manualMode) return;
+          shapePlan = extra.plan;
+          counts = extra.extraCounts;
+        }
+        state.result.plans[0] = shapePlan;
+        state.extraCounts = counts;
+        state.shapeMasks = enhanced.masks;
+        restoreManual(shapePlan,enhanced.masks);
+        state.page = Math.min(state.page,shapePlan.pages.length-1);
+        render();
+        persist();
+      }).catch(() => {});
+    }
+  } else {
+    state.extraCounts = {};
   }
   state.page = Math.max(0, Math.min(state.page, (currentPlan()?.pageCount || 1) - 1));
   render();
@@ -131,6 +196,9 @@ function drawPreview() {
   const w = Math.max(1, Math.round(settings.sheetW * scale));
   const h = Math.max(1, Math.round(settings.sheetH * scale));
   const dpr = Math.min(2, window.devicePixelRatio || 1);
+  state.previewScale = scale;
+  canvas.classList.toggle('can-move', state.manualMode);
+  canvas.classList.toggle('dragging', !!state.drag);
   canvas.style.width = w + 'px';
   canvas.style.height = h + 'px';
   canvas.width = Math.round(w * dpr);
@@ -160,8 +228,8 @@ function drawPreview() {
       ctx.fillStyle = '#8f9dab6b';
       ctx.fillRect(item.x * scale, item.y * scale, item.w * scale, item.h * scale);
     }
-    ctx.strokeStyle = '#4f6689';
-    ctx.lineWidth = .75;
+    ctx.strokeStyle = item.key === state.selectedKey ? '#624aff' : '#4f6689';
+    ctx.lineWidth = item.key === state.selectedKey ? 2.4 : .75;
     ctx.strokeRect(item.x * scale, item.y * scale, item.w * scale, item.h * scale);
   }
 }
@@ -195,6 +263,9 @@ function render() {
   const sheetN = plan?.pageCount || 0;
   const coverage = plan?.meanUtilization || 0;
   const extras = plan?.extraCount || 0;
+  $('moveButton').disabled = !plan?.pageCount || state.busy;
+  $('moveButton').textContent = state.manualMode ? '✓ Done moving' : '✋ Move designs';
+  $('moveButton').setAttribute('aria-pressed', String(state.manualMode));
   const extraDescription = Object.entries(state.extraCounts).map(([assetId, number]) =>
     number + ' × ' + (state.project.assets[assetId]?.name || 'design')).join(', ');
   $('extraSummary').hidden = extras === 0;
@@ -205,7 +276,8 @@ function render() {
   if (ready) {
     $('layoutStatus').textContent = requested + ' copies arranged' +
       (extras ? ' + ' + extras + ' optional extras' : '') + ' · ' + sheetN +
-      (sheetN === 1 ? ' sheet' : ' sheets') + ' · ' + coverage + '% filled';
+      (sheetN === 1 ? ' sheet' : ' sheets') +
+      (plan.shapeAware ? ' · fitted around shapes' : ' · ' + coverage + '% filled');
     $('layoutStatus').className = 'layout-status good';
   } else if (requested) {
     $('layoutStatus').textContent = 'Please check the design sizes to fit on the film.';
@@ -224,8 +296,11 @@ function render() {
   $('downloadHint').textContent =
     'Transparent PNG · ' + s.ppi + ' PPI · ' + shownSize(s) +
     '. Please confirm this format with the printing shop.';
-  $('arrangeHint').textContent = ready ?
-    'Designs keep their print sizes. The app rearranges them to save film; optional extras never add another sheet.' :
+  $('arrangeHint').textContent = state.manualMode ?
+    'Drag a design with your finger or mouse. The app will reject overlapping or out-of-bounds placements.' :
+    ready ? (plan.shapeAware ?
+      'Transparent shapes can fit inside each other\'s empty areas. Design sizes are unchanged.' :
+      'Auto-arrange fills space using artwork rectangles. Use Move designs to adjust manually.') :
     'The app will automatically arrange your designs after upload.';
   if (check.blockers.length && requested) {
     showNotice(check.blockers.map(x => x.replace(/front\/back kit/g, 'design').replace(/front\/back/g, 'design')), 'warn');
@@ -266,6 +341,7 @@ async function addFiles(files) {
     }
     if (success) {
       state.page = 0;
+      clearManual();
       recompute();
       toast(success + (success === 1 ? ' design added.' : ' designs added.') +
         ' Check each print width and quantity.');
@@ -300,6 +376,7 @@ function onDesignChange(event) {
     b.parts.front.widthIn = Math.round(width * 1000000) / 1000000;
   }
   state.page = 0;
+  clearManual();
   recompute();
 }
 function removeDesign(id) {
@@ -312,6 +389,7 @@ function removeDesign(id) {
     delete state.project.assets[assetId];
   state.images.delete(assetId);
   state.page = 0;
+  clearManual();
   recompute();
 }
 function updateSettings() {
@@ -327,8 +405,93 @@ function updateSettings() {
   if (!sheetValid(s)) { toast('The sheet size, resolution, or safe edge is invalid.', true);render();return; }
   state.project.settings = s;
   state.page = 0;
+  clearManual();
   recompute();
 }
+
+function targetAt(x,y) {
+  const page=currentSheet();
+  if(!page)return null;
+  return [...page.placements].reverse().find(p=>
+    x>=p.x&&y>=p.y&&x<=p.x+p.w&&y<=p.y+p.h)||null;
+}
+function pointerDown(event) {
+  if (!state.manualMode || state.busy || event.button!==0 || !currentSheet()) return;
+  const canvas=$('sheetCanvas'), bounds=canvas.getBoundingClientRect();
+  const x=(event.clientX-bounds.left)/state.previewScale;
+  const y=(event.clientY-bounds.top)/state.previewScale;
+  const piece=targetAt(x,y);
+  state.selectedKey=piece?.key||null;
+  if(!piece){drawPreview();return;}
+  state.drag={key:piece.key,id:event.pointerId,startX:event.clientX,startY:event.clientY,
+    originalX:piece.x,originalY:piece.y};
+  canvas.setPointerCapture(event.pointerId);
+  event.preventDefault();
+  drawPreview();
+}
+function pointerMove(event) {
+  if (!state.drag || state.drag.id!==event.pointerId || !state.manualMode) return;
+  const p=currentSheet()?.placements.find(p=>p.key===state.drag.key);
+  if(!p)return;
+  const s=state.project.settings,deltaX=(event.clientX-state.drag.startX)/state.previewScale;
+  const deltaY=(event.clientY-state.drag.startY)/state.previewScale;
+  const snap=currentPlan()?.shapeAware ? .1 : .05;
+  const round=(v)=>Math.round(v*10000)/10000;
+  const fromEdge=(v)=>Math.round((v-s.margin)/snap)*snap+s.margin;
+  p.x=round(Math.min(s.sheetW-s.margin-p.w,Math.max(s.margin,fromEdge(state.drag.originalX+deltaX))));
+  p.y=round(Math.min(s.sheetH-s.margin-p.h,Math.max(s.margin,fromEdge(state.drag.originalY+deltaY))));
+  drawPreview();
+}
+function acceptPosition(p) {
+  const plan=currentPlan(),page=currentSheet();
+  if (!p||!plan||!page)return false;
+  if(plan.shapeAware && state.shapeMasks)
+    return validateContours(state.project,plan,state.page,state.shapeMasks);
+  return preflight(state.project,plan,state.page).blockers.length===0;
+}
+function pointerUp(event) {
+  const move=state.drag;
+  if(!move || (event.pointerId!==undefined && move.id!==event.pointerId))return;
+  state.drag=null;
+  const piece=currentSheet()?.placements.find(p=>p.key===move.key);
+  if (!piece)return;
+  if (!acceptPosition(piece)) {
+    piece.x=move.originalX;piece.y=move.originalY;
+    toast('That position overlaps another print or crosses the safe edge. Try a different spot.',true);
+  } else {
+    if(!state.project.manuals)state.project.manuals={};
+    state.project.manuals[manualId(currentPlan(),currentSheet(),piece)]={x:piece.x,y:piece.y};
+    persist();
+  }
+  render();
+}
+function pointerCancel(event){
+  if(!state.drag)return;
+  const move=state.drag,piece=currentSheet()?.placements.find(p=>p.key===move.key);
+  if(piece){piece.x=move.originalX;piece.y=move.originalY;}
+  state.drag=null;
+  render();
+}
+function manualKeyDown(event){
+  if(!state.manualMode||!state.selectedKey)return;
+  const offsets={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+  if(!offsets[event.key])return;
+  const p=currentSheet()?.placements.find(p=>p.key===state.selectedKey);
+  if(!p)return;
+  event.preventDefault();
+  const snap=currentPlan()?.shapeAware ? .1 : .05;
+  const before={x:p.x,y:p.y},s=state.project.settings;
+  p.x=Math.round(Math.max(s.margin,Math.min(s.sheetW-s.margin-p.w,p.x+snap*offsets[event.key][0]))*10000)/10000;
+  p.y=Math.round(Math.max(s.margin,Math.min(s.sheetH-s.margin-p.h,p.y+snap*offsets[event.key][1]))*10000)/10000;
+  if(!acceptPosition(p)){
+    p.x=before.x;p.y=before.y;
+    return;
+  }
+  if(!state.project.manuals)state.project.manuals={};
+  state.project.manuals[manualId(currentPlan(),currentSheet(),p)]={x:p.x,y:p.y};
+  drawPreview();persist();
+}
+
 function progress(active, percent = 0, title = 'Preparing print file…') {
   $('exportProgress').hidden = !active;
   $('progressTitle').textContent = title;
@@ -400,6 +563,7 @@ async function openBackup(file) {
     if (!supported) throw Error('This file contains multiple shirt-part designs from an older version.');
     state.project = project;
     state.images.clear(); state.page = 0;
+    state.manualMode = false; state.drag = null; state.selectedKey = null;
     recompute();
     toast('Saved layout opened.');
   } catch (error) { toast('Cannot open layout: ' + error.message, true); }
@@ -443,13 +607,26 @@ function bind() {
       'No additional copies fit at their current print sizes.');
   });
   $('repackButton').addEventListener('click', () => {
-    state.page = 0;recompute();
-    toast(count() ? 'Best available arrangement applied.' : 'Add images first.');
+    state.page = 0;
+    clearManual();
+    recompute();
+    toast(count() ? 'Automatically rearranged all designs.' : 'Add images first.');
+  });
+  $('moveButton').addEventListener('click', () => {
+    state.manualMode = !state.manualMode;
+    state.selectedKey = null;
+    render();
+    if (state.manualMode) toast('Drag designs in the film preview. Tap Done moving when finished.');
   });
   $('prevPage').addEventListener('click', () => { state.page = Math.max(0, state.page - 1);render(); });
   $('nextPage').addEventListener('click', () => {
     state.page = Math.min((currentPlan()?.pageCount || 1) - 1, state.page + 1);render();
   });
+  $('sheetCanvas').addEventListener('pointerdown', pointerDown);
+  $('sheetCanvas').addEventListener('pointermove', pointerMove);
+  $('sheetCanvas').addEventListener('pointerup', pointerUp);
+  $('sheetCanvas').addEventListener('pointercancel', pointerCancel);
+  $('sheetCanvas').addEventListener('keydown', manualKeyDown);
   $('downloadPng').addEventListener('click', () => exportSheets(false));
   $('downloadZip').addEventListener('click', () => exportSheets(true));
   $('saveBackup').addEventListener('click', saveBackup);
@@ -460,6 +637,7 @@ function bind() {
   $('clearButton').addEventListener('click', () => {
     if (count() && !confirm('Clear these designs and start a new sheet?')) return;
     const previousUnit = unit();
+    clearManual();
     state.project = newProject();
     state.project.settings.unit = previousUnit;
     state.page = 0;state.images.clear();
