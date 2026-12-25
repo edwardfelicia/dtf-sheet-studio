@@ -19,7 +19,7 @@ const count = () => state.project.bundles.reduce((total, item) => total + item.q
 const currentPlan = () => state.result.plans[0] || null;
 const currentSheet = () => currentPlan()?.pages[state.page] || null;
 const unit = () => state.project.settings.unit === 'cm' ? 'cm' : 'in';
-const shown = inches => Number((unit() === 'cm' ? Number(inches) * 2.54 : Number(inches)).toFixed(unit() === 'cm' ? 2 : 3));
+const shown = inches => Number((unit() === 'cm' ? Number(inches) * 2.54 : Number(inches)).toFixed(unit() === 'cm' ? 3 : 4));
 const inchesFrom = number => unit() === 'cm' ? Number(number) / 2.54 : Number(number);
 const shownSize = settings => shown(settings.sheetW) + ' × ' + shown(settings.sheetH) + ' ' + unit();
 const pxIn = settings => shownSize(settings);
