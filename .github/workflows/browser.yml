@@ -1,0 +1,35 @@
+name: Browser workflow smoke test
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install test-only browser
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+      - name: Start local static site
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/dtf-server.log 2>&1 &
+          sleep 2
+      - name: Test demo, packing, ZIP, print export, mobile and templates
+        run: node tests/browser-smoke.mjs
+      - name: Upload interface screenshots for QA
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dtf-ui-smoke-screenshots
+          path: |
+            test-desktop.png
+            test-mobile.png
+          if-no-files-found: ignore
