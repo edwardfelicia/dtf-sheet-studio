@@ -38,6 +38,7 @@ jobs:
           path: |
             test-desktop.png
             test-mobile.png
+            test-mobile-zoom.png
             test-shape-aware.png
             test-background-editor.png
             test-units-mobile.png
