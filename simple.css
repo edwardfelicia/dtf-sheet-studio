@@ -252,3 +252,24 @@ footer{text-align:center;color:#8497af;font-size:11px;padding:22px 12px}
  .bg-action-row #bgOpenButton{flex:1}
  .auto-bg-setting{flex:1;justify-content:center;padding:6px;font-size:10px}
 }
+
+
+/* Pan the sheet itself (not the whole web page) whenever zoomed in.
+   In Move designs mode, touching ink moves that design; empty film still pans.
+   Works with mouse pointers and one-finger touch. */
+.sheet-heading{align-items:center}
+.sheet-heading>div{flex:1;min-width:0}
+.sheet-edit-button{margin-left:auto;padding:7px 10px;min-height:36px;white-space:nowrap;font-size:12px}
+.small-reset-button{justify-self:start;padding:6px 8px;min-height:33px;
+ border:1px solid #475d79;border-radius:8px;background:#202d40;color:#cbdaf0;
+ font-size:11px;font-weight:750}
+.small-reset-button:disabled{opacity:.4}
+.sheet-area.is-zoomed{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.sheet-area.is-zoomed #sheetCanvas{touch-action:none;cursor:grab}
+.sheet-area.is-panning,.sheet-area.is-panning #sheetCanvas{cursor:grabbing!important}
+.sheet-area.is-zoomed #sheetCanvas.can-move{touch-action:none}
+.sheet-area #sheetCanvas.dragging{cursor:grabbing!important}
+@media(max-width:390px){
+ .sheet-heading{gap:7px}
+ .sheet-edit-button{padding:7px 8px;font-size:11px}
+}
