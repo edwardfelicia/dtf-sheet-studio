@@ -1,5 +1,5 @@
 // Cache only the lightweight public layout tool (no art is sent to servers).
-const CACHE = 'dtf-sheet-studio-safe-inspection-v8';
+const CACHE = 'dtf-sheet-studio-touch-pan-v9';
 const ASSETS = [
   './', './index.html', './simple.css',
   './src/simple-app.js', './src/engine.js', './src/shape-engine.js', './src/export.js',
