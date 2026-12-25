@@ -6,6 +6,6 @@
   "description": "Private, zero-dependency DTF gang-sheet and profit planner",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check src/engine.js && node --check src/export.js && node --check src/storage.js && node --check src/app.js"
+    "check": "node --check src/engine.js && node --check src/export.js && node --check src/storage.js && node --check src/simple-app.js"
   }
 }
