@@ -29,9 +29,13 @@ jobs:
               echo "PAGES_SIMPLE_DEPLOYED=false"
             fi
           fi
-          curl -L --max-time 15 -s https://edwardfelicia.github.io/dtf-sheet-studio/src/background-editor.js -o /tmp/dtf-bg.js || true
-          if grep -q 'setupBackgroundEditor' /tmp/dtf-bg.js 2>/dev/null; then
-            echo "PAGES_BG_EDITOR_DEPLOYED=true"
-          else
-            echo "PAGES_BG_EDITOR_DEPLOYED=false"
-          fi
+          for path in index.html src/background-editor.js src/bg-ai-worker.js; do
+            status=$(curl --location --max-time 20 --silent --show-error --header 'Cache-Control: no-cache' -o /tmp/dtf-live-asset -w '%{http_code}' "https://edwardfelicia.github.io/dtf-sheet-studio/${path}?commit=${GITHUB_SHA}" || true)
+            echo "PAGES_ASSET ${path} HTTP=${status} BYTES=$(wc -c </tmp/dtf-live-asset 2>/dev/null || echo 0)"
+            if [ "${path}" = "index.html" ]; then
+              grep -q 'bgOpenButton' /tmp/dtf-live-asset && echo "PAGES_BACKGROUND_BUTTON=true" || echo "PAGES_BACKGROUND_BUTTON=false"
+            fi
+            if [ "${path}" = "src/background-editor.js" ]; then
+              grep -q 'setupBackgroundEditor' /tmp/dtf-live-asset && echo "PAGES_BG_EDITOR_DEPLOYED=true" || echo "PAGES_BG_EDITOR_DEPLOYED=false"
+            fi
+          done
