@@ -43,12 +43,39 @@ try {
   const initialSheets = await page.locator('#layoutStatus').innerText();
   assert.ok((await page.locator('#sheetCanvas').evaluate(node => node.width)) >= 240);
 
+  // Switching between inches and centimeters must never change real print size.
+  const originalWidth=await page.locator('[data-field="width"]').first().inputValue();
+  const originalHeading=await page.locator('#sheetSubtitle').innerText();
+  await page.locator('#unitSelect').selectOption('cm');
+  assert.equal(await page.locator('[data-field="width"]').first().inputValue(),'27.94');
+  assert.match(await page.locator('#sheetSubtitle').innerText(),/55.88 × 99.06 cm/);
+  await page.locator('#printerOptions').evaluate(el=>el.open=true);
+  assert.equal(await page.locator('#sheetW').inputValue(),'55.88');
+  assert.equal(await page.locator('#sheetH').inputValue(),'99.06');
+  await page.locator('#unitSelect').selectOption('in');
+  assert.equal(await page.locator('[data-field="width"]').first().inputValue(),originalWidth);
+  assert.equal(await page.locator('#sheetSubtitle').innerText(),originalHeading);
+
   // User can adjust individual copy counts; no profit UI is shown.
   await page.locator('[data-field="qty"]').nth(1).fill('6');
   await page.locator('[data-field="qty"]').nth(1).dispatchEvent('change');
   await page.waitForFunction(() => document.querySelector('#layoutStatus')?.textContent?.includes('9 copies arranged'));
   assert.equal(await page.locator('#designList .design').count(), 2);
-  await page.screenshot({path: 'test-desktop.png',fullPage: true});
+
+  // Extra copies require confirmation and cannot change the requested quantity or sheet count.
+  const originalStatus=await page.locator('#layoutStatus').innerText();
+  const originalSheetCount=(originalStatus.match(/\d+ sheets?/) || [])[0];
+  assert.equal(await page.locator('#fillExtraButton').innerText(),'＋ Fill empty space');
+  await page.locator('#fillExtraButton').click();
+  assert.match(await page.locator('#layoutStatus').innerText(),/optional extras/);
+  assert.equal((await page.locator('#layoutStatus').innerText()).match(/\d+ sheets?/)[0],originalSheetCount);
+  assert.equal(await page.locator('#extraSummary').isVisible(),true);
+  assert.equal(await page.locator('[data-field="qty"]').first().inputValue(),'3');
+  assert.equal(await page.locator('[data-field="qty"]').nth(1).inputValue(),'6');
+  await page.screenshot({path:'test-desktop.png',fullPage:true});
+  await page.locator('#fillExtraButton').click();
+  assert.equal(await page.locator('#layoutStatus').innerText(),originalStatus);
+  assert.equal(await page.locator('#extraSummary').isVisible(),false);
 
   // Lower PPI only for the automated PNG integrity test.
   await page.locator('#printerOptions').evaluate(el => el.open = true);
@@ -86,6 +113,8 @@ try {
   assert.match(execFileSync('unzip',['-t',await zip.path()],{encoding:'utf8'}),/No errors detected/);
 
   // Portable backup, reload and mobile layout.
+  // Unit choice also survives local autosave and refresh.
+  await page.locator('#unitSelect').selectOption('cm');
   await page.locator('#saveBackup').evaluate(el => { el.closest('details').open = true; });
   const backupWait=page.waitForEvent('download');
   await page.locator('#saveBackup').click();
@@ -94,6 +123,8 @@ try {
   await page.waitForTimeout(1100);
   await page.reload({waitUntil:'networkidle'});
   await page.waitForFunction(() => document.querySelectorAll('.design').length===2);
+  assert.equal(await page.locator('#unitSelect').inputValue(),'cm');
+  assert.match(await page.locator('#sheetSubtitle').innerText(),/55.88 × 99.06 cm/);
   assert.match(await page.locator('#layoutStatus').innerText(),/18 copies arranged/);
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:'test-mobile.png',fullPage:true});
