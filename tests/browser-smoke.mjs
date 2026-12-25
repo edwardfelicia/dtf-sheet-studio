@@ -2,75 +2,104 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { inflateSync } from 'node:zlib';
 import { execFileSync } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 
-const base='http://127.0.0.1:4173/';
-const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
-const page=await browser.newPage({viewport:{width:1365,height:930},acceptDownloads:true});
-const exceptions=[];
-page.on('pageerror',err=>exceptions.push(err.message));
-page.on('dialog',dialog=>dialog.accept().catch(()=>{}));
-try{
-  await page.goto(base,{waitUntil:'networkidle'});
-  assert.equal(await page.title(),'DTF Sheet Studio | Free Gang Sheet & Profit Planner');
-  assert.equal(await page.locator('#editSubmit').count(),1);
-  await page.locator('#loadDemo').click();
-  await page.waitForFunction(()=>document.querySelector('#totalShirts')?.textContent?.includes('6 / 6'),{timeout:20000});
-  assert.ok((await page.locator('#bundleList .bundle').count())===1);
-  assert.ok((await page.locator('.plan-choice').count())>=3);
-  assert.ok((await page.locator('#sheetCanvas').evaluate(el=>el.width))>200);
-  await page.screenshot({path:'test-desktop.png',fullPage:true});
+const browser = await chromium.launch({headless: true, args: ['--no-sandbox']});
+const page = await browser.newPage({ viewport: {width: 1100, height: 900}, acceptDownloads: true });
+const exceptions = [];
+page.on('pageerror', error => exceptions.push(error.message));
+page.on('dialog', dialog => dialog.accept().catch(() => {}));
+
+function dataToBuffer(value) { return Buffer.from(value.split(',')[1], 'base64'); }
+try {
+  await page.goto('http://127.0.0.1:4173/', {waitUntil: 'networkidle'});
+  assert.equal(await page.title(), 'DTF Layout | Arrange Your 1-Meter Sheet');
+  assert.equal(await page.locator('#uploadInput').count(), 1);
+  assert.equal(await page.locator('[id*=Profit]').count(), 0);
+  assert.equal(await page.locator('#downloadPng').isDisabled(), true);
+
+  const artwork = await page.evaluate(() => {
+    const paint = (width, height, text, color) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = color;
+      ctx.beginPath();ctx.ellipse(width/2,height/2,width*.4,height*.38,0,0,Math.PI*2);ctx.fill();
+      ctx.font = 'bold ' + (width*.13) + 'px sans-serif';
+      ctx.fillStyle = '#ffffff';ctx.textAlign = 'center';
+      ctx.fillText(text,width/2,height/2);
+      return canvas.toDataURL('image/png');
+    };
+    return [paint(3600,2900,'LARGE ART','#202b59'),paint(2000,2500,'SMALL ART','#96326a')];
+  });
+  await page.locator('#uploadInput').setInputFiles([
+    {name:'large-logo.png',mimeType:'image/png',buffer:dataToBuffer(artwork[0])},
+    {name:'small-character.png',mimeType:'image/png',buffer:dataToBuffer(artwork[1])}
+  ]);
+  await page.waitForFunction(() => document.querySelectorAll('.design').length === 2,
+    { timeout: 45000 });
+  assert.equal(await page.locator('.design').count(), 2);
+  assert.match(await page.locator('#layoutStatus').innerText(), /6 copies arranged/);
+  const initialSheets = await page.locator('#layoutStatus').innerText();
+  assert.ok((await page.locator('#sheetCanvas').evaluate(node => node.width)) > 300);
+
+  // User can adjust individual copy counts; no profit UI is shown.
+  await page.locator('[data-field="qty"]').nth(1).fill('6');
+  await page.locator('[data-field="qty"]').nth(1).dispatchEvent('change');
+  await page.waitForFunction(() => document.querySelector('#layoutStatus')?.textContent?.includes('9 copies arranged'));
+  assert.equal(await page.locator('#designList .design').count(), 2);
+  await page.screenshot({path: 'test-desktop.png',fullPage: true});
+
+  // Lower PPI only for the automated PNG integrity test.
+  await page.locator('#printerOptions').evaluate(el => el.open = true);
   await page.locator('#ppi').selectOption('150');
-  await page.waitForFunction(()=>document.querySelector('#pixels')?.textContent?.includes('3,300'),{timeout:12000});
-  const proofPromise=page.waitForEvent('download',{timeout:120000});
-  await page.locator('#exportProof').click();
-  const proof=await proofPromise;
-  assert.ok(proof.suggestedFilename().includes('PROOF-ONLY'));
-  // Check print export from a streaming PNG.
-  const pngPromise=page.waitForEvent('download',{timeout:120000});
-  await page.locator('#exportPNG').click();
-  const png=await pngPromise;
-  assert.ok(png.suggestedFilename().includes('150PPI'));
-  const pngPath=await png.path();
-  const {readFile}=await import('node:fs/promises');
-  const data=await readFile(pngPath);
-  assert.equal(data.subarray(1,4).toString(),'PNG');
-  const size=new DataView(data.buffer,data.byteOffset,data.byteLength);
-  assert.equal(size.getUint32(16),3300);assert.equal(size.getUint32(20),5850);
-  let off=8, density=0;const chunks=[];
-  while(off<data.length){
-    const len=data.readUInt32BE(off),type=data.subarray(off+4,off+8).toString();
-    if(type==='pHYs')density=data.readUInt32BE(off+8);
-    if(type==='IDAT')chunks.push(data.subarray(off+8,off+8+len));
-    off+=12+len;
+  await page.waitForFunction(() => document.querySelector('#downloadHint')?.textContent?.includes('150 PPI'));
+  const pngWait = page.waitForEvent('download', {timeout: 180000});
+  await page.locator('#downloadPng').click();
+  const png = await pngWait;
+  const image = await readFile(await png.path());
+  assert.equal(image.subarray(1,4).toString(), 'PNG');
+  assert.equal(image.readUInt32BE(16), 3300);
+  assert.equal(image.readUInt32BE(20), 5850);
+  let off = 8, phys = 0; const payload = [];
+  while (off < image.length) {
+    const length = image.readUInt32BE(off);
+    const type = image.subarray(off+4, off+8).toString();
+    if (type === 'IDAT') payload.push(image.subarray(off+8, off+8+length));
+    if (type === 'pHYs') phys = image.readUInt32BE(off+8);
+    off += length + 12;
   }
-  assert.equal(density,5906); // 150 PPI in pixels per meter
-  assert.equal(inflateSync(Buffer.concat(chunks)).length,5850*(1+3300*4));
-  // Increase this demo order to require multiple meter-long films.
-  await page.locator('button[data-action=edit]').first().click();
-  await page.locator('#bundleQty').fill('15');
-  await page.locator('#editSubmit').click();
-  await page.waitForFunction(()=>document.querySelector('#totalShirts')?.textContent?.includes('15 / 15'));
-  const sheetCount=Number(await page.locator('#totalSheets').innerText());
-  assert.ok(sheetCount>=2);
-  const zipPromise=page.waitForEvent('download',{timeout:240000});
-  await page.locator('#exportAll').click();
-  const zip=await zipPromise;
+  assert.equal(phys, 5906);
+  assert.equal(inflateSync(Buffer.concat(payload)).length, 5850 * (1 + 3300 * 4));
+
+  // Increase quantity to span multiple sheets; ZIP must be extractable.
+  await page.locator('[data-field="qty"]').first().fill('12');
+  await page.locator('[data-field="qty"]').first().dispatchEvent('change');
+  await page.waitForFunction(() => {
+    const label=document.querySelector('#layoutStatus')?.textContent || '';
+    return label.includes('18 copies arranged') && !label.includes('· 1 sheet ·');
+  }, {timeout:15000});
+  const zipWait=page.waitForEvent('download',{timeout:240000});
+  await page.locator('#downloadZip').click();
+  const zip=await zipWait;
   assert.ok(zip.suggestedFilename().endsWith('.zip'));
-  const zipOutput=execFileSync('unzip',['-t',await zip.path()],{encoding:'utf8'});
-  assert.match(zipOutput,/No errors detected/);
-  // Save a re-usable art template, then insert it into a new order.
-  await page.locator('button[data-action=template]').first().click();
-  await page.waitForFunction(()=>document.querySelector('#savedTemplates')?.options?.length>1,{timeout:20000});
-  await page.locator('#newOrder').click();
-  await page.locator('#savedTemplates').selectOption({index:1});
-  await page.locator('#insertTemplate').click();
-  await page.waitForFunction(()=>document.querySelector('#totalShirts')?.textContent?.includes('15 / 15'),{timeout:20000});
+  assert.match(execFileSync('unzip',['-t',await zip.path()],{encoding:'utf8'}),/No errors detected/);
+
+  // Portable backup, reload and mobile layout.
+  const backupWait=page.waitForEvent('download');
+  await page.locator('#saveBackup').click();
+  const backup=await backupWait;
+  assert.ok(backup.suggestedFilename().endsWith('.json'));
+  await page.waitForTimeout(1100);
+  await page.reload({waitUntil:'networkidle'});
+  await page.waitForFunction(() => document.querySelectorAll('.design').length===2);
+  assert.match(await page.locator('#layoutStatus').innerText(),/18 copies arranged/);
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:'test-mobile.png',fullPage:true});
-  assert.ok(await page.locator('#bundleQty').isVisible());
-  if(exceptions.length)throw Error('Browser errors: '+exceptions.join(' | '));
-  let pagesStatus='unverified';
-  try{const response=await fetch('https://edwardfelicia.github.io/dtf-sheet-studio/');
-    pagesStatus=String(response.status);}catch(error){pagesStatus='network error: '+error.message;}
-  console.log(JSON.stringify({success:true,sheetCount,proof:proof.suggestedFilename(),png:png.suggestedFilename(),zip:zip.suggestedFilename(),pagesStatus}));
-}finally{await browser.close();}
+  const mobileWidth=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,view:innerWidth}));
+  assert.ok(mobileWidth.scroll<=mobileWidth.view+2,'Unexpected horizontal scrolling: '+JSON.stringify(mobileWidth));
+  assert.equal(await page.locator('#downloadPng').isVisible(),true);
+  if(exceptions.length)throw Error('Browser exception: '+exceptions.join(' | '));
+  console.log(JSON.stringify({ok:true,initialSheets,png:png.suggestedFilename(),
+    zip:zip.suggestedFilename(),backup:backup.suggestedFilename(),mobileWidth}));
+} finally { await browser.close(); }
