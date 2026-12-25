@@ -7,13 +7,13 @@ A free, mobile-friendly layout tool for preparing DTF artwork on a **22 × 39 in
 ## How to use / Paano gamitin
 
 1. **Add images** — Select the artwork you want to print (PNG with a transparent background is recommended).
-2. **Copies + print width** — For each design, enter how many copies to print and how wide it should print, **in inches**. Example: large design 3 copies; small design 6 copies.
-3. **Auto-arrange** — The app compares multiple rectangle-packing strategies and rotates prints 90° when beneficial. It tries to use the sheet efficiently while leaving a cutting gap.
-4. **Download PNG** — Download the transparent image and send it to the printer. If the artwork needs more than one 1-meter sheet, download the sheets as a ZIP.
+2. **Copies + print width** — For each design, enter how many copies to print and how wide it should print. Choose **inches** or **centimeters** in the top corner. Switching units never changes actual print size.
+3. **Auto-arrange** — The app fits artwork automatically. For transparent PNGs and smaller jobs, it also checks **irregular silhouettes** (stars, crosses and other unusual shapes), letting designs use the transparent empty areas around each other where clearance is safe. On heavier jobs or unsupported images, it falls back to reliable rectangle packing. You can also tap **Move designs** to drag prints manually and **Auto-arrange** to reset.
+4. **Optional Fill empty space** — Only if you want extra prints, tap **Fill empty space** and confirm. It preserves every requested quantity and never buys/adds another sheet; toggle it off to remove extras. Then download the transparent PNG (or ZIP for multiple sheets).
 
-That's all. The advanced technical values are tucked under **Printer settings**, and optional editable backups are under **Save or reopen this layout**.
+The app still has just three visible steps. Print-shop values stay under **Printer settings**, and editable backups under **Save or reopen this layout**.
 
-The default sheet is 22 × 39 inches. Each copy keeps its actual print size; the tool does **not** shrink the art just to make more fit. It trims **transparent** padding automatically when importing images. This is rectangle packing, not irregular silhouette nesting. A full sheet does not guarantee more useful printing if extra copies are unneeded.
+The default sheet is 22 × 39 inches. Each copy keeps its actual print size; the tool does **not** shrink the art just to make more fit. It trims **transparent** padding automatically when importing images. Complex translucent or very fine outlines are approximated on a 2.54-mm grid; this is not perfect contour nesting and must be checked before printing. Filling the remaining film is optional because unneeded extra copies do not necessarily save money.
 
 ## Print safety
 
