@@ -96,12 +96,14 @@ export function setupBackgroundEditor({getProject,onApply,onToast,autoEnabled=()
   function close(){
     ++loadToken;stopAI();image=null;source=null;mask=null;bundleId=null;
     dirty=false;busy=false;stroke=null;history=[];zoom=1;originalShown=false;
+    $('bgTouchup').open=false;
     if(dialog.open)dialog.close();
   }
   async function load(id,tryAuto=false){
     const choice=designs().find(b=>b.id===id);if(!choice)return;
     const token=++loadToken;stopAI();
     bundleId=id;dirty=false;stroke=null;history=[];zoom=1;originalShown=false;
+    $('bgTouchup').open=false;
     source=null;mask=null;busySet(true);
     status('Opening original image…');
     try{
@@ -266,7 +268,10 @@ export function setupBackgroundEditor({getProject,onApply,onToast,autoEnabled=()
     originalShown=!originalShown;
     redraw();
   };
-  $('bgTouchup').addEventListener('toggle',redraw);
+  $('bgTouchup').addEventListener('toggle',()=>{
+    if($('bgTouchup').open && originalShown) originalShown=false;
+    redraw();
+  });
   selector.onchange=()=>load(selector.value,autoEnabled());
   preview.addEventListener('pointerdown',down);
   preview.addEventListener('pointermove',move);
