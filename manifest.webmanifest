@@ -1,10 +1,28 @@
 {
-  "name": "DTF Sheet Studio",
+  "name": "DTF Sheet Studio — Free Gang Sheet Builder",
   "short_name": "DTF Studio",
-  "description": "Free, private gang sheet builder for DTF layouts",
+  "description": "Private front/back garment pairing, smart DTF layout, profit calculations and 300 PPI PNG export.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0c1020",
-  "theme_color": "#111827"
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "background_color": "#080d17",
+  "theme_color": "#101827",
+  "lang": "en",
+  "categories": [
+    "business",
+    "productivity",
+    "utilities"
+  ],
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any maskable"
+    }
+  ]
 }
