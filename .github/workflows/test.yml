@@ -29,3 +29,9 @@ jobs:
               echo "PAGES_SIMPLE_DEPLOYED=false"
             fi
           fi
+          curl -L --max-time 15 -s https://edwardfelicia.github.io/dtf-sheet-studio/src/background-editor.js -o /tmp/dtf-bg.js || true
+          if grep -q 'setupBackgroundEditor' /tmp/dtf-bg.js 2>/dev/null; then
+            echo "PAGES_BG_EDITOR_DEPLOYED=true"
+          else
+            echo "PAGES_BG_EDITOR_DEPLOYED=false"
+          fi
