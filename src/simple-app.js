@@ -14,7 +14,7 @@ const state = {
   page: 0, images: new Map(), busy: false, saving: null, toastTimer: null,
   initialized: false, extraCounts: {}, shapeMasks: null,
   manualMode: false, drag: null, selectedKey: null, previewScale: 1, generation: 0,
-  shapeTimer: null
+  shapeTimer: null, zoom: 1, pinch: null
 };
 const clean = value => String(value ?? '').replace(/[&<>"']/g,
   ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[ch]);
@@ -255,8 +255,11 @@ function drawPreview() {
   const viewport = $('sheetViewport');
   const canvas = $('sheetCanvas');
   const settings = state.project.settings;
-  const viewWidth = Math.max(230, viewport.clientWidth - 30);
-  const scale = Math.max(1, Math.min(530 / settings.sheetH, viewWidth / settings.sheetW));
+  const viewWidth = Math.max(180, viewport.clientWidth - 36);
+  const fitHeight = window.innerWidth <= 840 ?
+    Math.min(530, Math.max(225, window.innerHeight * .53)) : 530;
+  const fitScale = Math.min(fitHeight / settings.sheetH, viewWidth / settings.sheetW);
+  const scale = Math.max(.1, fitScale) * state.zoom;
   const w = Math.max(1, Math.round(settings.sheetW * scale));
   const h = Math.max(1, Math.round(settings.sheetH * scale));
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -296,6 +299,47 @@ function drawPreview() {
     ctx.lineWidth = item.key === state.selectedKey ? 2.4 : .75;
     ctx.strokeRect(item.x * scale, item.y * scale, item.w * scale, item.h * scale);
   }
+}
+// Preview zoom changes only the display canvas, never the print/export PPI.
+function setZoom(next,anchor=null) {
+  const viewport=$('sheetViewport'),canvas=$('sheetCanvas');
+  const target=Math.max(1,Math.min(4,Math.round(Number(next)*100)/100));
+  if(!Number.isFinite(target)||target===state.zoom)return;
+  const viewportRect=viewport.getBoundingClientRect();
+  const focusX=anchor?.x ?? viewport.clientWidth/2;
+  const focusY=anchor?.y ?? Math.min(viewport.clientHeight/2,250);
+  const oldRect=canvas.getBoundingClientRect();
+  const ratioX=Math.max(0,Math.min(1,(viewportRect.left+focusX-oldRect.left)/Math.max(1,oldRect.width)));
+  const ratioY=Math.max(0,Math.min(1,(viewportRect.top+focusY-oldRect.top)/Math.max(1,oldRect.height)));
+  state.zoom=target;
+  drawPreview();
+  const nextRect=canvas.getBoundingClientRect();
+  viewport.scrollLeft+=(nextRect.left+ratioX*nextRect.width)-(viewportRect.left+focusX);
+  viewport.scrollTop+=(nextRect.top+ratioY*nextRect.height)-(viewportRect.top+focusY);
+  $('zoomLabel').textContent=target===1?'Fit':Math.round(target*100)+'%';
+  $('zoomOut').disabled=target<=1;
+  $('zoomIn').disabled=target>=4;
+  $('zoomFit').disabled=target===1;
+}
+function bindSheetPinch() {
+  const viewport=$('sheetViewport');
+  const distance=(a,b)=>Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+  viewport.addEventListener('touchstart',event=>{
+    if(state.manualMode||event.touches.length!==2)return;
+    state.pinch={distance:distance(event.touches[0],event.touches[1]),startZoom:state.zoom};
+  },{passive:true});
+  viewport.addEventListener('touchmove',event=>{
+    if(state.manualMode||!state.pinch||event.touches.length!==2)return;
+    event.preventDefault();
+    const d=distance(event.touches[0],event.touches[1]);
+    const bounds=viewport.getBoundingClientRect();
+    const x=(event.touches[0].clientX+event.touches[1].clientX)/2-bounds.left;
+    const y=(event.touches[0].clientY+event.touches[1].clientY)/2-bounds.top;
+    setZoom(state.pinch.startZoom*d/Math.max(1,state.pinch.distance),{x,y});
+  },{passive:false});
+  const stop=event=>{if(event.touches.length<2)state.pinch=null};
+  viewport.addEventListener('touchend',stop,{passive:true});
+  viewport.addEventListener('touchcancel',stop,{passive:true});
 }
 function showNotice(messages, type) {
   const note = $('printNotice');
@@ -722,10 +766,15 @@ function bind() {
   });
   $('moveButton').addEventListener('click', () => {
     state.manualMode = !state.manualMode;
+    state.pinch = null;
     state.selectedKey = null;
     render();
     if (state.manualMode) toast('Drag designs in the film preview. Tap Done moving when finished.');
   });
+  $('zoomIn').addEventListener('click',()=>setZoom(state.zoom+.5));
+  $('zoomOut').addEventListener('click',()=>setZoom(state.zoom-.5));
+  $('zoomFit').addEventListener('click',()=>setZoom(1));
+  bindSheetPinch();
   $('prevPage').addEventListener('click', () => { state.page = Math.max(0, state.page - 1);render(); });
   $('nextPage').addEventListener('click', () => {
     state.page = Math.min((currentPlan()?.pageCount || 1) - 1, state.page + 1);render();
@@ -746,6 +795,12 @@ function bind() {
     if (count() && !confirm('Clear these designs and start a new sheet?')) return;
     const previousUnit = unit();
     clearManual();
+    state.zoom=1;
+    state.pinch=null;
+    $('zoomLabel').textContent='Fit';
+    $('zoomOut').disabled=true;
+    $('zoomIn').disabled=false;
+    $('zoomFit').disabled=true;
     state.project = newProject();
     state.project.settings.unit = previousUnit;
     state.page = 0;state.images.clear();
