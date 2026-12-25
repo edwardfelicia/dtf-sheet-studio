@@ -10,10 +10,7 @@ try{
   const data=await page.evaluate(()=>{
     const c=document.createElement('canvas');c.width=400;c.height=400;
     const x=c.getContext('2d');
-    for(let y=0;y<400;y+=8)for(let v=0;v<400;v+=8){
-      x.fillStyle='rgb('+((v*3+y*7)%256)+','+((v*9+y*3)%256)+','+((v+y*11)%256)+')';
-      x.fillRect(v,y,8,8);
-    }
+    x.fillStyle='#f8f8f8';x.fillRect(0,0,400,400);
     x.fillStyle='#e625b5';x.beginPath();x.arc(200,200,115,0,Math.PI*2);x.fill();
     return c.toDataURL('image/png');
   });
