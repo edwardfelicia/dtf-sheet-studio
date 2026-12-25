@@ -58,6 +58,7 @@ function saveManual(p) {
     state.project.checks[key] = {};
     toast('Sheet artwork changed. Production checks reset to prevent an outdated print run.');
   }
+  renderChecklist();
   scheduleSave();
 }
 function recompute(resetPage = false) {
@@ -438,6 +439,7 @@ function rotatePiece() {
 function resetPlacement() {
   const p=selected(),plan=currentPlan(),page=currentPage();if(!p)return;
   delete state.project.manuals?.[manualKey(plan,page,p)];
+  if(state.project.checks)state.project.checks[plan.id+':'+page.index]={};
   state.result=optimize(state.project);
   applyManuals();render();scheduleSave();
 }
