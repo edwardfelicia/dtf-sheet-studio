@@ -20,3 +20,16 @@ footer{font-size:12px;color:#7f94b4;text-align:center;padding:25px 15px;max-widt
 @media(max-width:850px){.appgrid{display:flex;flex-direction:column}.sidebar,.workspace,.insights{width:100%}.sidebar{display:grid;grid-template-columns:1fr 1fr;gap:12px}.sidebar .panel:first-child{grid-column:1/-1}.insights{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.workspace{order:1}.sidebar{order:0}.insights{order:2}.app{padding:12px 12px 28px}.sheet-label{font-size:10px}}
 @media(max-width:570px){h1{font-size:19px}.brand-icon{width:39px;height:39px}.masthead{padding-bottom:13px}.sidebar,.insights{display:grid;grid-template-columns:1fr}.sidebar .panel:first-child,.insights .panel:last-child{grid-column:auto}.panel{padding:13px}.plan-options{grid-template-columns:1fr 1fr}.artfields{gap:7px}.sheet-viewport{padding:6px}.paper-viewport{padding:8px;min-height:300px}.top-actions button{font-size:12px}.price-card .money{font-size:23px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
+
+.mobile-nav{display:none}
+#bundleEditor,#layoutPanel,#exportPanel{scroll-margin-top:13px}
+@media(max-width:850px){
+  body{padding-bottom:76px}
+  .mobile-nav{position:fixed;z-index:30;left:0;right:0;bottom:0;display:flex;gap:8px;
+    justify-content:space-around;align-items:center;padding:10px max(12px,env(safe-area-inset-left)) calc(10px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-right));
+    border-top:1px solid #39526b;background:#101a2ef0;backdrop-filter:blur(12px);box-shadow:0 -10px 30px #03061555}
+  .mobile-nav a{flex:1;text-align:center;color:#e6efff;font-size:13px;font-weight:750;text-decoration:none;
+    border:1px solid #39516a;border-radius:10px;padding:9px 7px;background:#20314a}
+  .mobile-nav a:active{background:#1b7569}
+  #toast{bottom:84px}
+}
