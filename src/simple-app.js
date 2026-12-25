@@ -21,11 +21,32 @@ const clean = value => String(value ?? '').replace(/[&<>"']/g,
 const count = () => state.project.bundles.reduce((total, item) => total + item.qty, 0);
 const currentPlan = () => state.result.plans[0] || null;
 const currentSheet = () => currentPlan()?.pages[state.page] || null;
-const unit = () => state.project.settings.unit === 'cm' ? 'cm' : 'in';
-const shown = inches => Number((unit() === 'cm' ? Number(inches) * 2.54 : Number(inches)).toFixed(unit() === 'cm' ? 3 : 4));
-const inchesFrom = number => unit() === 'cm' ? Number(number) / 2.54 : Number(number);
-const shownSize = settings => shown(settings.sheetW) + ' × ' + shown(settings.sheetH) + ' ' + unit();
+// All physical geometry is stored in inches. Unit choices are display-only.
+const VALID_UNITS = ['in', 'cm', 'mm'];
+const safeUnit = value => VALID_UNITS.includes(value) ? value : 'in';
+const unit = () => safeUnit(state.project.settings.unit);
+const unitFor = field => safeUnit(state.project.settings.fieldUnits?.[field] || unit());
+const widthField = id => 'width:' + id;
+const shown = (inches, measureUnit = unit()) => {
+  const ratio = measureUnit === 'mm' ? 25.4 : measureUnit === 'cm' ? 2.54 : 1;
+  return Number((Number(inches) * ratio).toFixed(measureUnit === 'in' ? 4 : measureUnit === 'cm' ? 3 : 2));
+};
+const inchesFrom = (number, measureUnit = unit()) =>
+  Number(number) / (measureUnit === 'mm' ? 25.4 : measureUnit === 'cm' ? 2.54 : 1);
+const shownSize = settings => {
+  const widthUnit = unitFor('sheetW'), lengthUnit = unitFor('sheetH');
+  const width = shown(settings.sheetW, widthUnit), height = shown(settings.sheetH, lengthUnit);
+  return widthUnit === lengthUnit ? width + ' × ' + height + ' ' + widthUnit :
+    width + ' ' + widthUnit + ' × ' + height + ' ' + lengthUnit;
+};
 const pxIn = settings => shownSize(settings);
+function setUnitFor(field, selectedUnit) {
+  const selected = safeUnit(selectedUnit);
+  const overrides = {...(state.project.settings.fieldUnits || {})};
+  if (selected === unit()) delete overrides[field];
+  else overrides[field] = selected;
+  state.project.settings.fieldUnits = overrides;
+}
 const unique = values => [...new Set(values)];
 
 function toast(message, error = false) {
@@ -178,8 +199,39 @@ function renderList() {
       '</div>' +
       '<div class="design-fields">' +
         '<label>Copies<input type="number" inputmode="numeric" min="1" max="200" step="1" data-field="qty" data-id="' + clean(b.id) + '" value="' + b.qty + '"></label>' +
-        '<label>Print width (' + unit() + ')<input type="number" inputmode="decimal" min=".01" max="' + shown(80) + '" step=".01" data-field="width" data-id="' + clean(b.id) + '" value="' + shown(part.widthIn) + '"></label>' +
+        '<label>Print width (' + unitFor(widthField(b.id)) + ')<input type="number" inputmode="decimal" min=".001" max="' + shown(80, unitFor(widthField(b.id))) + '" step="any" data-field="width" data-id="' + clean(b.id) + '" value="' + shown(part.widthIn, unitFor(widthField(b.id))) + '"></label>' +
       '</div>';
+    root.append(row);
+  }
+}
+function renderDesignUnits() {
+  const root = $('designUnitList');
+  root.replaceChildren();
+  if (!state.project.bundles.length) {
+    const empty = document.createElement('p');
+    empty.className = 'hint';
+    empty.textContent = 'Add images first to choose their individual units.';
+    root.append(empty);
+    return;
+  }
+  for (const b of state.project.bundles) {
+    const {part, asset} = getDesignSource(b);
+    if (!part || !asset) continue;
+    const name = document.createElement('span');
+    name.className = 'design-unit-name';
+    name.textContent = asset.name;
+    name.title = asset.name;
+    const control = document.createElement('select');
+    control.dataset.designUnit = b.id;
+    control.setAttribute('aria-label', 'Print width unit for ' + asset.name);
+    for (const value of VALID_UNITS) {
+      const label = value === 'in' ? 'Inches (in)' : value === 'cm' ? 'Centimeters (cm)' : 'Millimeters (mm)';
+      control.add(new Option(label, value));
+    }
+    control.value = unitFor(widthField(b.id));
+    const row = document.createElement('div');
+    row.className = 'design-unit-row';
+    row.append(name, control);
     root.append(row);
   }
 }
@@ -259,14 +311,15 @@ function render() {
   const s = state.project.settings, plan = currentPlan();
   $('unitSelect').value = unit();
   for (const id of ['sheetW','sheetH','margin','gap']) {
-    $(id).value = shown(s[id]);
-    $(id).step = '.01';
-    $(id).max = String(shown(({sheetW:100,sheetH:160,margin:10,gap:5})[id]));
+    const fieldUnit = unitFor(id);
+    $(id).value = shown(s[id], fieldUnit);
+    $(id).step = 'any';
+    $(id).max = String(shown(({sheetW:100,sheetH:160,margin:10,gap:5})[id], fieldUnit));
+    $(id + 'Unit').value = fieldUnit;
+    const title = ({sheetW:'Film width',sheetH:'Film length',margin:'Safe edge',gap:'Gap between prints'})[id];
+    $(id + 'Label').textContent = title + ' (' + fieldUnit + ')';
   }
-  $('sheetWLabel').textContent = 'Film width (' + unit() + ')';
-  $('sheetHLabel').textContent = 'Film length (' + unit() + ')';
-  $('marginLabel').textContent = 'Safe edge (' + unit() + ')';
-  $('gapLabel').textContent = 'Gap between prints (' + unit() + ')';
+  renderDesignUnits();
   $('ppi').value = String(s.ppi); $('rotate').checked = s.rotate !== false;
   $('settingsLabel').textContent = shownSize(s);
   $('sheetSubtitle').textContent = pxIn(s);
@@ -380,9 +433,10 @@ function onDesignChange(event) {
     }
     b.qty = value;
   } else {
-    const width = inchesFrom(value);
+    const measureUnit = unitFor(widthField(id));
+    const width = inchesFrom(value, measureUnit);
     if (!Number.isFinite(width) || width <= 0 || width > 80) {
-      toast('Please enter a valid printed width (' + unit() + ').', true);
+      toast('Please enter a valid printed width (' + measureUnit + ').', true);
       render(); return;
     }
     // Keep real dimensions in inches internally so changing units never resizes artwork.
@@ -401,21 +455,29 @@ function removeDesign(id) {
   if (!state.project.bundles.some(other => other.parts.front.assetId === assetId))
     delete state.project.assets[assetId];
   state.images.delete(assetId);
+  if (state.project.settings.fieldUnits) delete state.project.settings.fieldUnits[widthField(id)];
   state.page = 0;
   clearManual();
   recompute();
 }
-function updateSettings() {
+function updateSettings(event) {
+  const id = event.target.id;
   const s = { ...state.project.settings };
-  for (const id of ['sheetW', 'sheetH', 'margin', 'gap', 'ppi']) {
-    const value = Number($(id).value);
-    if (!Number.isFinite(value) || $(id).value.trim() === '') {
+  if (id === 'rotate') {
+    s.rotate = $('rotate').checked;
+  } else {
+    const typed = event.target.value.trim(), value = Number(typed);
+    if (typed === '' || !Number.isFinite(value)) {
       toast('Invalid printer setting.', true);render();return;
     }
-    s[id] = id === 'ppi' ? value : Math.round(inchesFrom(value) * 1000000) / 1000000;
+    // Convert only the field actually edited: switching units cannot create
+    // rounding drift in other print dimensions, gaps, or film margins.
+    s[id] = id === 'ppi' ? value :
+      Math.round(inchesFrom(value, unitFor(id)) * 1000000) / 1000000;
   }
-  s.rotate = $('rotate').checked;
-  if (!sheetValid(s)) { toast('The sheet size, resolution, or safe edge is invalid.', true);render();return; }
+  if (!sheetValid(s)) {
+    toast('The sheet size, resolution, or safe edge is invalid.', true);render();return;
+  }
   state.project.settings = s;
   state.page = 0;
   clearManual();
@@ -545,8 +607,8 @@ async function exportSheets(all = false) {
       const blob = await exportPng(p, currentSheet(), value =>
         progress(true, value, 'Creating transparent PNG…'));
       download(blob, 'DTF-sheet-' + (state.page + 1) + '-of-' + plan.pageCount +
-        '-' + shown(p.settings.sheetW) + 'x' + shown(p.settings.sheetH) + unit() +
-        '-' + dpi + 'PPI.png');
+        '-' + shown(p.settings.sheetW, 'in') + 'x' + shown(p.settings.sheetH, 'in') +
+        'in-' + dpi + 'PPI.png');
       toast('Sheet PNG downloaded. Confirm size and format with the printing shop.');
     }
   } catch (error) {
@@ -607,10 +669,25 @@ function bind() {
   for (const name of ['sheetW', 'sheetH', 'margin', 'gap', 'ppi', 'rotate'])
     $(name).addEventListener('change', updateSettings);
   $('unitSelect').addEventListener('change', event => {
-    const newUnit = event.target.value;
-    if (!['in','cm'].includes(newUnit)) return;
-    // Presentation-only setting; does not touch physical dimensions or packing.
-    state.project.settings.unit = newUnit;
+    const selected = event.target.value;
+    if (!VALID_UNITS.includes(selected)) return;
+    // 'Units for all' resets previous overrides; no physical inch values change.
+    state.project.settings.unit = selected;
+    state.project.settings.fieldUnits = {};
+    render();
+    persist();
+  });
+  for (const field of ['sheetW','sheetH','margin','gap']) {
+    $(field + 'Unit').addEventListener('change', event => {
+      setUnitFor(field, event.target.value);
+      render();
+      persist();
+    });
+  }
+  $('designUnitList').addEventListener('change', event => {
+    const fieldId = event.target.dataset?.designUnit;
+    if (!fieldId || !state.project.bundles.some(b => b.id === fieldId)) return;
+    setUnitFor(widthField(fieldId), event.target.value);
     render();
     persist();
   });
