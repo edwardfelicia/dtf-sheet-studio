@@ -17,6 +17,11 @@ async function addRing(page,source){
     buffer:Buffer.from(source.split(',')[1],'base64')
   }]);
   await page.waitForFunction(()=>document.querySelectorAll('.design').length===1);
+  // One outline only: the middle and lower film must be truly empty.
+  await page.locator('[data-field="qty"]').first().evaluate(el=>{
+    el.value='1';el.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  await page.waitForFunction(()=>document.querySelector('#layoutStatus')?.textContent?.includes('1 copies arranged'));
   await page.waitForFunction(()=>!document.querySelector('#downloadPng')?.disabled);
 }
 async function zoom(page,steps=3){
