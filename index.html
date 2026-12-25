@@ -18,12 +18,6 @@
       <h1>DTF Layout</h1>
       <p>Upload designs. Maximize your 1-meter film. Download.</p>
     </div>
-    <label class="unit-picker" for="unitSelect">Units
-      <select id="unitSelect" aria-label="Measurement units">
-        <option value="in">Inches (in)</option>
-        <option value="cm">Centimeters (cm)</option>
-      </select>
-    </label>
   </header>
 
   <main class="main">
@@ -34,11 +28,19 @@
       <div id="designList" class="design-list" aria-live="polite">
         <div class="empty-designs">Your uploaded designs will appear here.</div>
       </div>
-      <p class="hint">Set the number of copies and the actual printed width for each image. Transparent PNG works best.</p>
+      <p class="hint">Set copies and printed width for each image. Measurement units can be changed in Step 2. Transparent PNG works best.</p>
     </section>
 
     <section class="panel preview-panel" id="previewSection">
       <div class="section-heading"><span class="step">2</span><div><h2>Your 1-meter sheet</h2><p id="sheetSubtitle">22 × 39 inches · ready for your designs</p></div></div>
+      <div class="measure-toolbar">
+        <label for="unitSelect">Units for all measurements</label>
+        <select id="unitSelect" aria-label="Change units for all measurements">
+          <option value="in">Inches (in)</option>
+          <option value="cm">Centimeters (cm)</option>
+          <option value="mm">Millimeters (mm)</option>
+        </select>
+      </div>
       <div class="layout-status" id="layoutStatus" aria-live="polite">Add your designs to see how they fit.</div>
       <p id="extraSummary" class="extra-summary" hidden aria-live="polite"></p>
       <div id="bgActionRow" class="bg-action-row" hidden>
@@ -62,6 +64,49 @@
       </div>
       <p class="hint" id="arrangeHint">We'll find a space-saving arrangement automatically.</p>
       <div class="notice" id="printNotice" hidden role="status"></div>
+      <details class="options" id="printerOptions">
+        <summary>Sheet sizes &amp; individual units <span id="settingsLabel">22 × 39 in</span></summary>
+        <div class="options-body">
+          <p class="hint">Choose a different unit for any field here, or use “Units for all measurements” above.</p>
+          <div class="input-pair">
+            <label><span id="sheetWLabel">Film width (in)</span><span class="measure-entry">
+              <input id="sheetW" type="number" inputmode="decimal" min=".01" step=".01" value="22">
+              <select id="sheetWUnit" class="field-unit" data-field-unit="sheetW" aria-label="Film width unit">
+                <option value="in">in</option><option value="cm">cm</option><option value="mm">mm</option>
+              </select>
+            </span></label>
+            <label><span id="sheetHLabel">Film length (in)</span><span class="measure-entry">
+              <input id="sheetH" type="number" inputmode="decimal" min=".01" step=".01" value="39">
+              <select id="sheetHUnit" class="field-unit" data-field-unit="sheetH" aria-label="Film length unit">
+                <option value="in">in</option><option value="cm">cm</option><option value="mm">mm</option>
+              </select>
+            </span></label>
+          </div>
+          <div class="input-pair">
+            <label><span id="marginLabel">Safe edge (in)</span><span class="measure-entry">
+              <input id="margin" type="number" inputmode="decimal" min="0" step=".01" value=".25">
+              <select id="marginUnit" class="field-unit" data-field-unit="margin" aria-label="Safe edge unit">
+                <option value="in">in</option><option value="cm">cm</option><option value="mm">mm</option>
+              </select>
+            </span></label>
+            <label><span id="gapLabel">Gap between prints (in)</span><span class="measure-entry">
+              <input id="gap" type="number" inputmode="decimal" min="0" step=".01" value=".18">
+              <select id="gapUnit" class="field-unit" data-field-unit="gap" aria-label="Gap between prints unit">
+                <option value="in">in</option><option value="cm">cm</option><option value="mm">mm</option>
+              </select>
+            </span></label>
+          </div>
+          <details class="design-units" id="designUnitOptions">
+            <summary>Units for each design’s print width</summary>
+            <div id="designUnitList" class="design-unit-list"></div>
+          </details>
+          <label class="one-field">Export resolution
+            <select id="ppi"><option value="300">300 PPI · print size</option><option value="150">150 PPI · smaller file</option></select>
+          </label>
+          <label class="check"><input type="checkbox" id="rotate" checked> Rotate automatically to fit more prints</label>
+          <p class="hint">Changing units never resizes the art. Check the printing shop's actual film dimensions, safe edges, cutting gaps, mirroring and accepted file type.</p>
+        </div>
+      </details>
     </section>
 
     <section class="panel download-panel" id="downloadSection">
@@ -70,24 +115,6 @@
       <button id="downloadZip" type="button" class="secondary-button full-width" hidden>↓ Download all sheets (ZIP)</button>
       <p class="hint" id="downloadHint">Transparent PNG · 300 PPI. Confirm the printer accepts your chosen sheet size and format.</p>
 
-      <details class="options" id="printerOptions">
-        <summary>Printer settings <span id="settingsLabel">22 × 39 in</span></summary>
-        <div class="options-body">
-          <div class="input-pair">
-            <label><span id="sheetWLabel">Film width (in)</span><input id="sheetW" type="number" min="1" max="100" step=".1" value="22"></label>
-            <label><span id="sheetHLabel">Film length (in)</span><input id="sheetH" type="number" min="1" max="160" step=".1" value="39"></label>
-          </div>
-          <div class="input-pair">
-            <label><span id="marginLabel">Safe edge (in)</span><input id="margin" type="number" min="0" max="10" step=".05" value=".25"></label>
-            <label><span id="gapLabel">Gap between prints (in)</span><input id="gap" type="number" min="0" max="5" step=".05" value=".18"></label>
-          </div>
-          <label class="one-field">Export resolution
-            <select id="ppi"><option value="300">300 PPI · print size</option><option value="150">150 PPI · smaller file</option></select>
-          </label>
-          <label class="check"><input type="checkbox" id="rotate" checked> Rotate automatically to fit more prints</label>
-          <p class="hint">These are starting values. Confirm the exact printable size, spacing, RGB PNG format, and mirroring with the shop before printing.</p>
-        </div>
-      </details>
       <details class="options">
         <summary>Save or reopen this layout</summary>
         <div class="options-body">
