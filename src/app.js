@@ -1,6 +1,6 @@
 import { DEFAULTS, ROLES, optimize, preflight, financials, sheetValid } from './engine.js';
-import { newProject, makeId, saveLocal, listLocal, openLocal, removeLocal, parseProject, importArtwork } from './storage.js';
-import { loadImages, drawPlacement, exportPng, exportProof, download } from './export.js';
+import { newProject, makeId, saveLocal, listLocal, openLocal, removeLocal, parseProject, importArtwork, saveTemplate, listTemplates, openTemplate, removeTemplate } from './storage.js';
+import { loadImages, drawPlacement, exportPng, exportProof, zipPngFiles, download } from './export.js';
 
 const $ = id => document.getElementById(id);
 const money = n => '₱' + Number(n || 0).toLocaleString('en-PH', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
@@ -53,6 +53,11 @@ function saveManual(p) {
   if (!plan || !page || !p) return;
   if (!state.project.manuals) state.project.manuals = {};
   state.project.manuals[manualKey(plan, page, p)] = { x:p.x, y:p.y, rotated:p.rotated };
+  const key = plan.id + ':' + page.index;
+  if (Object.values(state.project.checks?.[key] || {}).some(Boolean)) {
+    state.project.checks[key] = {};
+    toast('Sheet artwork changed. Production checks reset to prevent an outdated print run.');
+  }
   scheduleSave();
 }
 function recompute(resetPage = false) {
@@ -76,6 +81,7 @@ function scheduleSave() {
   state.autosave = setTimeout(async () => {
     try {
       await saveLocal(state.project);
+      localStorage.setItem('dtf-last-order',state.project.id);
       $('saveState').textContent = 'Saved on this device';
       await populateSaved();
     } catch (_) {
@@ -92,6 +98,10 @@ async function populateSaved() {
     sel.add(first);
     list.forEach(item => sel.add(new Option(item.title + ' · ' + new Date(item.modifiedAt).toLocaleDateString(), item.id)));
     sel.value = list.some(o => o.id === selected) ? selected : '';
+    const templates=await listTemplates(),menu=$('savedTemplates'),was=menu.value;
+    menu.replaceChildren(new Option('Choose saved design template',''));
+    templates.forEach(t=>menu.add(new Option(t.name,t.id)));
+    menu.value=templates.some(t=>t.id===was)?was:'';
   } catch (_) { $('saveState').textContent = 'Local storage unavailable — use backups'; }
 }
 function fillSettings() {
@@ -140,6 +150,8 @@ function setPreview(role, asset) {
   }
 }
 function clearForm() {
+  for (const url of Object.values(state.pendingPreviews)) URL.revokeObjectURL(url);
+  state.pendingPreviews = {};
   state.editing = null; $('editHeading').textContent = 'Create shirt design set';
   $('bundleName').value = ''; $('bundleQty').value = 3;
   $('bundlePrice').value = state.project.settings.sellingPrice;
@@ -226,7 +238,7 @@ function renderBundles() {
     return '<article class="bundle"><div class="row between"><div><div class="bundle-title">' + escapeHtml(b.name) + '</div><div class="bundle-meta">' + b.qty + ' shirts · ' +
       escapeHtml(kinds.join(' + ')) + ' · ' + money(b.price) + ' each</div></div><span class="chip">' + b.qty * kinds.length + ' prints</span></div>' +
       '<div class="bundle-thumbs">' + pics + '</div><div class="bundle-actions"><button data-action="duplicate" data-id="' + escapeHtml(b.id) + '">Copy set</button>' +
-      '<button data-action="edit" data-id="' + escapeHtml(b.id) + '">Edit</button><button class="danger quiet" data-action="remove" data-id="' + escapeHtml(b.id) + '">Remove</button></div></article>';
+      '<button data-action="edit" data-id="' + escapeHtml(b.id) + '">Edit</button><button data-action="template" data-id="' + escapeHtml(b.id) + '">Save template</button><button class="danger quiet" data-action="remove" data-id="' + escapeHtml(b.id) + '">Remove</button></div></article>';
   }).join('');
 }
 function renderPlanOptions() {
@@ -330,6 +342,7 @@ function renderSheet() {
   $('pixels').textContent = Math.round(s.sheetW*s.ppi).toLocaleString()+' × '+Math.round(s.sheetH*s.ppi).toLocaleString()+' px';
   $('pieceCount').textContent = page ? page.placements.length + ' transfers · ' + page.kitIds.length + ' complete shirts' : 'No artwork';
   $('exportPNG').disabled = !page || state.isExporting;
+  $('exportAll').disabled = !plan || plan.pageCount < 2 || state.isExporting;
   $('exportProof').disabled = !page || state.isExporting;
   drawCanvas();
   renderSelected();
@@ -479,7 +492,7 @@ async function exportCurrent(proof=false) {
   }
   if(!proof&&pf.warnings.length&&!confirm('Artwork requires review:\n\n'+pf.warnings.slice(0,5).join('\n')+
     '\n\nExport anyway? A print shop test is still necessary.'))return;
-  if(!proof&&!confirm('Confirm with the printer: 22×39 (or your chosen size), transparent RGB PNG, correct orientation, safe cutting gap, and whether mirroring is needed in their RIP. Export sheet '+(state.page+1)+'?'))return;
+  if(!proof&&!confirm('Before printing, confirm with the shop: '+state.project.settings.sheetW+' × '+state.project.settings.sheetH+' inches, transparent RGB PNG, cutting gap, orientation and any RIP mirroring. Export sheet '+(state.page+1)+'?'))return;
   state.isExporting=true;$('exportPNG').disabled=true;$('exportProof').disabled=true;
   showProgress(true,0,proof?'Creating proof…':'Preparing print-resolution PNG…');
   try {
@@ -494,6 +507,33 @@ async function exportCurrent(proof=false) {
   } finally {
     state.isExporting=false;showProgress(false);$('exportPNG').disabled=false;$('exportProof').disabled=false;
   }
+}
+async function exportAllSheets() {
+  const plan=currentPlan();
+  if(!plan||!plan.pageCount)return;
+  if(plan.pageCount===1)return exportCurrent(false);
+  if(plan.pageCount>50){toast('Large orders must be downloaded in smaller batches, one sheet at a time.',true);return;}
+  const problems=plan.pages.flatMap((page,i)=>preflight(state.project,plan,i).blockers.map(x=>'Sheet '+(i+1)+': '+x));
+  if(problems.length){toast('Fix print issues first: '+problems.slice(0,2).join(' | '),true);return;}
+  const allWarnings=plan.pages.flatMap((page,i)=>preflight(state.project,plan,i).warnings);
+  if(allWarnings.length&&!confirm('Some artwork has DPI or background warnings. Continue after reviewing preflight warnings?'))return;
+  const s=state.project.settings;
+  if(!confirm('Export '+plan.pageCount+' sheets into one ZIP? Confirm '+s.sheetW+' × '+s.sheetH+' in, '+s.ppi+' PPI transparent RGB PNG with your print shop before production.'))return;
+  if(plan.pageCount>3&&!confirm('A multi-sheet ZIP can use considerable memory on a phone. Desktop is recommended. Continue?'))return;
+  state.isExporting=true;renderSheet();const files=[];
+  showProgress(true,0,'Preparing multi-sheet print ZIP…');
+  try{
+    for(let i=0;i<plan.pageCount;i++){
+      const blob=await exportPng(state.project,plan.pages[i],
+        percent=>showProgress(true,Math.round((i+percent/100)/plan.pageCount*100),'Exporting sheet '+(i+1)+' of '+plan.pageCount+'…'));
+      files.push({name:'sheet-'+String(i+1).padStart(2,'0')+'-'+s.sheetW+'x'+s.sheetH+'in-'+s.ppi+'PPI.png',blob});
+    }
+    showProgress(true,100,'Packaging sheets…');
+    const zipped=await zipPngFiles(files);
+    download(zipped,'DTF-'+String(state.project.title||'order').replace(/[^a-z0-9-]/gi,'-').slice(0,32)+'-'+plan.pageCount+'-sheets.zip');
+    toast('ZIP downloaded with '+plan.pageCount+' full-size transparent sheet PNGs. Validate with the printing shop.');
+  }catch(e){toast('ZIP export failed: '+e.message+'. You can download each sheet individually.',true);}
+  finally{state.isExporting=false;showProgress(false);renderSheet();}
 }
 function downloadBackup() {
   const p=state.project;
@@ -565,11 +605,15 @@ function bind() {
       $('include-'+role).checked=true;
     });
   });
-  $('bundleList').addEventListener('click',event=>{
+  $('bundleList').addEventListener('click',async event=>{
     const button=event.target.closest('button[data-action]');if(!button)return;
     const id=button.dataset.id,action=button.dataset.action;
     const b=state.project.bundles.find(b=>b.id===id);if(!b)return;
     if(action==='edit')editBundle(id);
+    if(action==='template') {
+      try { await saveTemplate(b,state.project.assets);await populateSaved();toast('Reusable design template saved on this device.'); }
+      catch(e) { toast('Could not save template: '+e.message,true); }
+    }
     if(action==='remove'&&confirm('Remove '+b.name+' from this order?')){
       state.project.bundles=state.project.bundles.filter(x=>x.id!==id);gcAssets();recompute(true);
     }
@@ -580,7 +624,7 @@ function bind() {
       recompute(true);toast('Set copied. Edit the new set to change its quantity.');
     }
   });
-  $('autoArrange').onclick=()=>{state.project.manuals={};recompute(true);toast('Layout re-optimized. Manual adjustments reset.');};
+  $('autoArrange').onclick=()=>{state.project.manuals={};state.project.checks={};recompute(true);toast('Layout re-optimized. Manual placements and production checks reset.');};
   $('pagePrev').onclick=()=>{if(state.page>0){state.page--;state.selectedPiece=null;render();}};
   $('pageNext').onclick=()=>{if(state.page<(currentPlan()?.pages.length||0)-1){state.page++;state.selectedPiece=null;render();}};
   $('sheetCanvas').addEventListener('pointerdown',pointerDown);
@@ -601,10 +645,35 @@ function bind() {
     renderChecklist();scheduleSave();
   });
   $('exportPNG').onclick=()=>exportCurrent(false);
+  $('exportAll').onclick=exportAllSheets;
   $('exportProof').onclick=()=>exportCurrent(true);
-  $('saveNow').onclick=async()=>{try{await saveLocal(state.project);$('saveState').textContent='Saved on this device';toast('Order saved on this device.');populateSaved();}catch(e){toast('Could not save here. Download a portable backup.',true);}};
+  $('saveNow').onclick=async()=>{try{await saveLocal(state.project);localStorage.setItem('dtf-last-order',state.project.id);$('saveState').textContent='Saved on this device';toast('Order saved on this device.');populateSaved();}catch(e){toast('Could not save here. Download a portable backup.',true);}};
   $('downloadBackup').onclick=downloadBackup;
   $('importBackup').addEventListener('change',event=>{openProjectFile(event.target.files?.[0]);event.target.value='';});
+  $('insertTemplate').onclick=async()=>{
+    const id=$('savedTemplates').value;
+    if(!id)return;
+    try {
+      const t=await openTemplate(id);if(!t)return;
+      const qty=Math.max(1,Math.min(200,Number(t.bundle.qty)||1));
+      if(state.project.bundles.reduce((n,b)=>n+b.qty,0)+qty>400)throw Error('Order exceeds 400 shirts.');
+      const remapped={};
+      for(const [key,asset] of Object.entries(t.assets)) {
+        const fresh=makeId();remapped[key]=fresh;
+        state.project.assets[fresh]={...asset,id:fresh};
+      }
+      const bundle={...structuredClone(t.bundle),id:makeId(),qty,
+        parts:Object.fromEntries(Object.entries(t.bundle.parts).map(([role,part])=>
+          [role,{...part,assetId:remapped[part.assetId]}]))};
+      state.project.bundles.push(bundle);recompute(true);toast('Saved template added to this order.');
+    }catch(e){toast('Could not insert template: '+e.message,true);}
+  };
+  $('deleteTemplate').onclick=async()=>{
+    const id=$('savedTemplates').value;
+    if(!id||!confirm('Delete this saved design template from this device?'))return;
+    try{await removeTemplate(id);await populateSaved();toast('Saved design template deleted.');}
+    catch(e){toast('Cannot delete template: '+e.message,true);}
+  };
   $('loadSaved').onclick=async()=>{
     if(!$('savedOrders').value)return;
     try{const p=await openLocal($('savedOrders').value);if(p){assignProject(p);toast('Saved order opened.');}}
