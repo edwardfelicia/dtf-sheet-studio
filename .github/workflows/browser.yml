@@ -28,6 +28,8 @@ jobs:
         run: node tests/shape-smoke.mjs
       - name: Test automatic background removal and manual correction
         run: node tests/background-smoke.mjs
+      - name: Test global and per-field units on phone
+        run: node tests/units-smoke.mjs
       - name: Upload interface screenshots for QA
         if: always()
         uses: actions/upload-artifact@v4
@@ -38,4 +40,5 @@ jobs:
             test-mobile.png
             test-shape-aware.png
             test-background-editor.png
+            test-units-mobile.png
           if-no-files-found: ignore
