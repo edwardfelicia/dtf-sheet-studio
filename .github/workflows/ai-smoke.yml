@@ -1,0 +1,26 @@
+name: AI background removal integration test
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ai-cutout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install test browser
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+      - name: Start static DTF application
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/dtf-server.log 2>&1 &
+          sleep 2
+      - name: Test browser AI inference
+        run: node tests/ai-smoke.mjs
