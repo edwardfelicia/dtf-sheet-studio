@@ -23,10 +23,35 @@ try{
   await page.waitForFunction(()=>document.querySelectorAll('.design').length===1);
   assert.match(await page.locator('#designList').innerText(),/Background will print/);
   assert.equal(await page.locator('#bgOpenButton').isVisible(),true);
+  assert.equal(await page.locator('#bgAutoEnabled').isChecked(),false);
+  await page.locator('#bgOpenButton').click();
+  await page.waitForFunction(()=>document.querySelector('#bgCanvas')?.width>0);
+  assert.equal(await page.locator('#bgApply').isDisabled(),true);
+  assert.match(await page.locator('#bgStatus').innerText(),/Auto-remove is OFF/);
+  assert.equal(await page.locator('#bgTouchup').evaluate(el=>el.open),false);
+  await page.locator('#bgCancel').click();
+  await page.locator('#bgAutoEnabled').check();
   await page.locator('#bgOpenButton').click();
   await page.waitForFunction(()=>document.querySelector('#bgApply')?.disabled===false,{timeout:15000});
-  assert.equal(await page.locator('#bgDialog').evaluate(el=>el.open),true);
-  assert.match(await page.locator('#bgStatus').innerText(),/Background removed/i);
+  assert.match(await page.locator('#bgStatus').innerText(),/Cutout preview ready/i);
+  await page.locator('#bgCancel').click();
+  assert.match(await page.locator('#designList').innerText(),/Background will print/);
+  await page.locator('#bgAutoEnabled').uncheck();
+  await page.locator('#bgOpenButton').click();
+  await page.waitForFunction(()=>document.querySelector('#bgCanvas')?.width>0);
+  assert.equal(await page.locator('#bgApply').isDisabled(),true);
+  await page.locator('#bgAuto').click();
+  await page.waitForFunction(()=>document.querySelector('#bgApply')?.disabled===false,{timeout:15000});
+  assert.match(await page.locator('#bgStatus').innerText(),/Cutout preview ready/i);
+  const fitWidth=await page.locator('#bgCanvas').evaluate(el=>parseFloat(el.style.width));
+  await page.locator('#bgZoomIn').click();
+  assert.ok((await page.locator('#bgCanvas').evaluate(el=>parseFloat(el.style.width)))>fitWidth);
+  await page.locator('#bgZoomFit').click();
+  assert.equal(await page.locator('#bgZoomLabel').innerText(),'Fit');
+  await page.locator('#bgCompare').click();
+  assert.equal(await page.locator('#bgCanvas').evaluate(c=>c.getContext('2d').getImageData(0,0,1,1).data[3]),255);
+  await page.locator('#bgCompare').click();
+  assert.equal(await page.locator('#bgCanvas').evaluate(c=>c.getContext('2d').getImageData(0,0,1,1).data[3]),0);
   let mask=await page.locator('#bgCanvas').evaluate(canvas=>{
     const ctx=canvas.getContext('2d');
     return [ctx.getImageData(0,0,1,1).data[3],
@@ -36,7 +61,13 @@ try{
   assert.equal(mask[0],0,'white border should become transparent');
   assert.equal(mask[1],255,'enclosed white area should stay as art');
   assert.equal(mask[2],255,'colored logo must remain');
-  // Manual erase and restore are available on the touch editor.
+  // Inspecting without opening manual correction must not erase.
+  const inspectBox=await page.locator('#bgCanvas').boundingBox();
+  const oldAlpha=await page.locator('#bgCanvas').evaluate(c=>c.getContext('2d')
+    .getImageData(Math.floor(c.width*.25),Math.floor(c.height*.25),1,1).data[3]);
+  await page.mouse.click(inspectBox.x+inspectBox.width*.25,inspectBox.y+inspectBox.height*.25);
+  assert.equal(await page.locator('#bgCanvas').evaluate(c=>c.getContext('2d')
+    .getImageData(Math.floor(c.width*.25),Math.floor(c.height*.25),1,1).data[3]),oldAlpha);
   await page.locator('#bgTouchup').evaluate(el=>el.open=true);
   await page.locator('#bgErase').click();
   const box=await page.locator('#bgCanvas').boundingBox();
@@ -72,6 +103,8 @@ try{
   await page.locator('#bgCancel').click();
   assert.equal(await page.locator('#bgDialog').evaluate(el=>el.open),false);
   assert.deepEqual(errors,[]);
+  assert.equal(await page.locator('#bgAutoEnabled').isChecked(),false);
   console.log(JSON.stringify({passed:true,originalResolutionPreserved:true,
-    mobile:true,plainColorAuto:true,manualEraseRestore:true}));
+    mobile:true,autoCutoutOptIn:true,cancelPreservesArtwork:true,compareBeforeAfter:true,
+    cutoutZoom:true,plainColorAuto:true,manualEraseRestore:true}));
 }finally{await browser.close()}
