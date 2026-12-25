@@ -4,9 +4,11 @@ import { DEFAULTS, optimize, preflight, sheetValid, fillRemaining } from './engi
 import { newProject, makeId, importArtwork, saveLocal, openLocal, parseProject } from './storage.js';
 import { drawPlacement, exportPng, zipPngFiles, download } from './export.js';
 import { optimizeContours, validateContours, addContourExtras } from './shape-engine.js';
+import { setupBackgroundEditor } from './background-editor.js';
 
 const $ = id => document.getElementById(id);
 const STORE_KEY = 'dtf-simple-current-project';
+let backgroundEditor = null;
 const state = {
   project: newProject(), result: { plans: [], errors: [] },
   page: 0, images: new Map(), busy: false, saving: null, toastTimer: null,
@@ -248,6 +250,12 @@ function showNotice(messages, type) {
 }
 function render() {
   renderList();
+  const opaqueCount = state.project.bundles.filter(b => {
+    const a = state.project.assets[b.parts?.front?.assetId];
+    return a && !a.hasTransparency;
+  }).length;
+  $('bgActionRow').hidden = !state.project.bundles.length;
+  $('bgOpenButton').textContent = opaqueCount ? '✂ Remove background' : '✂ Edit background';
   const s = state.project.settings, plan = currentPlan();
   $('unitSelect').value = unit();
   for (const id of ['sheetW','sheetH','margin','gap']) {
@@ -574,6 +582,19 @@ async function openBackup(file) {
   } catch (error) { toast('Cannot open layout: ' + error.message, true); }
 }
 function bind() {
+  backgroundEditor = setupBackgroundEditor({
+    getProject: () => state.project,
+    onApply: async (assetId,cleanAsset) => {
+      if (!state.project.assets[assetId]) throw Error('This design is no longer available.');
+      state.project.assets[assetId] = {...cleanAsset,id:assetId};
+      state.images.delete(assetId);
+      state.page = 0;
+      clearManual();
+      recompute();
+    },
+    onToast: (message) => toast(message)
+  });
+  $('bgOpenButton').addEventListener('click', () => backgroundEditor.open());
   $('uploadInput').addEventListener('change', event => {
     addFiles([...event.target.files]);
     event.target.value = '';
