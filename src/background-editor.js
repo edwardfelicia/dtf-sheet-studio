@@ -1,16 +1,17 @@
 // Background cutout editor (MIT). Everything happens locally in the browser.
 // Simple flat backgrounds use flood fill; optional complex-scene AI uses a
-// separate Worker loading MIT BiRefNet Lite. Nothing is uploaded to a server.
+// separate Worker loading the open-source ISNet model. No image uploads.
 import { removeSolidBackground, alphaToImageData } from './background-utils.js';
 import { importArtwork } from './storage.js';
 const $=id=>document.getElementById(id);
 function canvasOf(w,h){const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;return canvas}
 function decode(src){return new Promise((ok,bad)=>{const img=new Image();img.onload=()=>ok(img);img.onerror=()=>bad(Error('Cannot open artwork.'));img.src=src})}
 function encodePng(canvas){return new Promise((ok,bad)=>canvas.toBlob(b=>b?ok(b):bad(Error('Cannot create PNG.')),'image/png'))}
-export function setupBackgroundEditor({getProject,onApply,onToast}){
+export function setupBackgroundEditor({getProject,onApply,onToast,autoEnabled=()=>false}){
   const dialog=$('bgDialog'),preview=$('bgCanvas'),selector=$('bgDesignSelect');
   let bundleId=null,image=null,source=null,mask=null,dirty=false,busy=false,worker=null;
   let workerReject=null,requestId=0,loadToken=0,stroke=null,mode='erase',history=[];
+  let zoom=1,originalShown=false;
   const designs=()=>getProject().bundles.filter(b=>!!getProject().assets[b.parts?.front?.assetId]?.src);
   const bundle=()=>designs().find(b=>b.id===bundleId);
   const asset=()=>getProject().assets[bundle()?.parts?.front?.assetId];
@@ -29,12 +30,42 @@ export function setupBackgroundEditor({getProject,onApply,onToast}){
       btn.setAttribute('aria-pressed',String(next===v));
     }
   }
+  function sizePreview(){
+    if(!source)return;
+    const area=$('bgCanvasViewport');
+    const maxW=Math.max(170,area.clientWidth-20);
+    const maxH=Math.max(160,Math.min(340,window.innerHeight*.37));
+    const fit=Math.min(1,maxW/source.width,maxH/source.height);
+    preview.style.width=Math.max(1,Math.round(source.width*fit*zoom))+'px';
+    preview.style.height=Math.max(1,Math.round(source.height*fit*zoom))+'px';
+    preview.classList.toggle('manual-edit',$('bgTouchup').open&&!originalShown&&!busy);
+    $('bgZoomLabel').textContent=zoom===1?'Fit':Math.round(zoom*100)+'%';
+    $('bgZoomOut').disabled=zoom<=1;
+    $('bgZoomIn').disabled=zoom>=5;
+    $('bgZoomFit').disabled=zoom===1;
+    $('bgCompare').textContent=originalShown?'👁 Show edited (after)':'👁 Show original (before)';
+    $('bgCompare').setAttribute('aria-pressed',String(originalShown));
+  }
   function redraw(){
     if(!source||!mask)return;
     if(preview.width!==source.width||preview.height!==source.height){preview.width=source.width;preview.height=source.height}
+    sizePreview();
     const ctx=preview.getContext('2d');ctx.clearRect(0,0,preview.width,preview.height);
     ctx.drawImage(source,0,0);
+    if(originalShown)return; // compare the untouched source without modifying the mask
     ctx.save();ctx.globalCompositeOperation='destination-in';ctx.drawImage(mask,0,0);ctx.restore();
+  }
+  function setZoom(value){
+    const target=Math.max(1,Math.min(5,Math.round(Number(value)*100)/100));
+    if(!Number.isFinite(target)||target===zoom||!source)return;
+    const viewport=$('bgCanvasViewport'),before=preview.getBoundingClientRect();
+    const view=viewport.getBoundingClientRect(),x=viewport.clientWidth/2,y=Math.min(viewport.clientHeight/2,180);
+    const rx=Math.max(0,Math.min(1,(view.left+x-before.left)/Math.max(1,before.width)));
+    const ry=Math.max(0,Math.min(1,(view.top+y-before.top)/Math.max(1,before.height)));
+    zoom=target;redraw();
+    const after=preview.getBoundingClientRect();
+    viewport.scrollLeft+=(after.left+rx*after.width)-(view.left+x);
+    viewport.scrollTop+=(after.top+ry*after.height)-(view.top+y);
   }
   function remember(){
     if(!mask)return;
@@ -53,6 +84,7 @@ export function setupBackgroundEditor({getProject,onApply,onToast}){
     let shown=0;for(let i=0;i<alpha.length;i++)if(alpha[i]>16)shown++;
     if(shown<alpha.length*.003)throw Error('Almost all artwork would disappear; use another method.');
     remember();
+    originalShown=false;
     mask.getContext('2d',{willReadFrequently:true}).putImageData(
       new ImageData(alphaToImageData(alpha,w,h).data,w,h),0,0);
     dirty=true;$('bgApply').disabled=false;redraw();
@@ -63,14 +95,15 @@ export function setupBackgroundEditor({getProject,onApply,onToast}){
   }
   function close(){
     ++loadToken;stopAI();image=null;source=null;mask=null;bundleId=null;
-    dirty=false;busy=false;stroke=null;history=[];
+    dirty=false;busy=false;stroke=null;history=[];zoom=1;originalShown=false;
     if(dialog.open)dialog.close();
   }
   async function load(id,tryAuto=false){
     const choice=designs().find(b=>b.id===id);if(!choice)return;
     const token=++loadToken;stopAI();
-    bundleId=id;dirty=false;stroke=null;history=[];busySet(true);
-    status('Opening image…');
+    bundleId=id;dirty=false;stroke=null;history=[];zoom=1;originalShown=false;
+    source=null;mask=null;busySet(true);
+    status('Opening original image…');
     try{
       const a=asset(),img=await decode(a.src);
       if(token!==loadToken||!dialog.open)return;
@@ -80,8 +113,11 @@ export function setupBackgroundEditor({getProject,onApply,onToast}){
       const h=Math.max(1,Math.round(img.naturalHeight*scale));
       source=canvasOf(w,h);source.getContext('2d',{willReadFrequently:true}).drawImage(img,0,0,w,h);
       mask=canvasOf(w,h);reset();busySet(false);
-      status(a.hasTransparency?'This image already has transparent areas. Remove more only if needed.':
-        'Background detected. Automatically removing the plain background…');
+      status(a.hasTransparency?
+        'This image already contains transparency. The original is unchanged; edit only if needed.':
+        tryAuto?
+          'Auto-remove is ON. Showing a preview for review; nothing changes until Use this image.':
+          'Auto-remove is OFF. Original artwork is unchanged. Tap Auto remove to try a cutout.');
       if(tryAuto&&!a.hasTransparency)await automatic();
     }catch(error){if(token===loadToken){busySet(false);status(error.message||String(error),'error')}}
   }
@@ -91,26 +127,22 @@ export function setupBackgroundEditor({getProject,onApply,onToast}){
     for(const b of available)selector.add(new Option(getProject().assets[b.parts.front.assetId].name,b.id));
     const defaultBundle=available.find(b=>b.id===id) ||
       available.find(b=>!getProject().assets[b.parts.front.assetId].hasTransparency) || available[0];
-    dialog.showModal();selector.value=defaultBundle.id;await load(defaultBundle.id,true);
+    dialog.showModal();selector.value=defaultBundle.id;await load(defaultBundle.id,autoEnabled());
     return true;
   }
   async function automatic(){
     if(busy||!source)return;
     busySet(true);status('Removing background automatically…');
-    let complex=false;
     try{
       const img=source.getContext('2d',{willReadFrequently:true})
         .getImageData(0,0,source.width,source.height);
       const result=removeSolidBackground(img);
       setAlpha(result.alpha);
-      status('Plain background removed. Check the squares; use AI or touch up if anything is missing.','good');
+      status('Cutout preview ready. Compare Before / After, zoom in and restore missing details before applying.','good');
     }catch(error){
-      complex=true;
-      status('This image has a complex background. Free AI can help remove it automatically.','error');
+      // Do not automatically launch AI, spend mobile data or modify the artwork.
+      status('Plain-background removal did not work. Nothing was applied. Choose Improve with AI or fix manually.','error');
     }finally{busySet(false)}
-    // First try instant, offline color removal; for complex images offer
-    // powerful AI automatically, but ask before downloading ~115 MB.
-    if(complex && source && dialog.open) await ai();
   }
   async function ai(){
     if(busy||!source)return;
@@ -169,8 +201,12 @@ export function setupBackgroundEditor({getProject,onApply,onToast}){
     redraw();
   }
   function down(e){
-    if(busy||!source||e.button!==0)return;
-    e.preventDefault();remember();
+    // Inspecting or scrolling must never accidentally erase artwork. Brush
+    // gestures are available only after deliberately opening Fix manually.
+    if(busy||!source||e.button!==0||!$('bgTouchup').open)return;
+    e.preventDefault();
+    if(originalShown){originalShown=false;redraw();}
+    remember();
     const p=point(e);stroke={id:e.pointerId,last:p};
     preview.setPointerCapture(e.pointerId);paint(p);
     dirty=true;$('bgApply').disabled=false;$('bgTouchup').open=true;
@@ -222,7 +258,16 @@ export function setupBackgroundEditor({getProject,onApply,onToast}){
   $('bgAuto').onclick=automatic;$('bgAi').onclick=ai;$('bgApply').onclick=apply;
   $('bgErase').onclick=()=>modeSet('erase');$('bgRestore').onclick=()=>modeSet('restore');
   $('bgUndo').onclick=undo;
-  selector.onchange=()=>load(selector.value,false);
+  $('bgZoomIn').onclick=()=>setZoom(zoom+.5);
+  $('bgZoomOut').onclick=()=>setZoom(zoom-.5);
+  $('bgZoomFit').onclick=()=>setZoom(1);
+  $('bgCompare').onclick=()=>{
+    if(!source||busy)return;
+    originalShown=!originalShown;
+    redraw();
+  };
+  $('bgTouchup').addEventListener('toggle',redraw);
+  selector.onchange=()=>load(selector.value,autoEnabled());
   preview.addEventListener('pointerdown',down);
   preview.addEventListener('pointermove',move);
   preview.addEventListener('pointerup',up);
