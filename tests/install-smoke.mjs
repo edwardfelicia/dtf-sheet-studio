@@ -65,6 +65,13 @@ try{
   await p.locator('#installAction').click();
   assert.equal(await p.evaluate(()=>window.__dtfInstallTestCalls),1);
   await p.waitForFunction(()=>document.querySelector('#installCard')?.hidden);
+  // A phone Home Screen app should also reopen its core UI without network.
+  await p.waitForFunction(()=>!!navigator.serviceWorker?.controller,null,{timeout:16000});
+  await android.context.setOffline(true);
+  await p.reload({waitUntil:'domcontentloaded'});
+  assert.equal(await p.locator('#uploadInput').count(),1,'App cannot reopen offline');
+  assert.equal(await p.locator('#sheetCanvas').count(),1);
+  await android.context.setOffline(false);
   await closePair(android);
 
   // iPhone cannot show a native install popup: give accurate, concise steps.
@@ -124,5 +131,5 @@ try{
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify({ok:true,androidNativePrompt:true,iphoneInstructions:true,
     dismissedCooldown:true,installedPwaHidden:true,desktopHidden:true,
-    pngIcons:true,manifestStandalone:true}));
+    pngIcons:true,manifestStandalone:true,offlineReopen:true}));
 }finally{await browser.close()}
