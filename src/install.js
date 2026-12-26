@@ -78,7 +78,7 @@ function showSteps() {
 
 async function handleInstall() {
   // Calling prompt() within this click gesture is required by Chromium.
-  if (deferredInstallPrompt && !standalone()) {
+  if (!isApple && deferredInstallPrompt && !standalone()) {
     const event = deferredInstallPrompt;
     deferredInstallPrompt = null;
     setButtonText();
@@ -102,7 +102,7 @@ async function handleInstall() {
     }
   }
 
-  if (typeof navigator.install === 'function' && !standalone()) {
+  if (!isApple && typeof navigator.install === 'function' && !standalone()) {
     try {
       const result = navigator.install();
       await result;
@@ -120,7 +120,7 @@ async function handleInstall() {
 
 // Some browsers emit this only after the user has engaged with the page.
 window.addEventListener('beforeinstallprompt', event => {
-  if (!isPhone || standalone()) return;
+  if (!isPhone || isApple || standalone()) return;
   event.preventDefault();
   deferredInstallPrompt = event;
   setButtonText();
