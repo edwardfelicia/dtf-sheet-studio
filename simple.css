@@ -273,3 +273,50 @@ footer{text-align:center;color:#8497af;font-size:11px;padding:22px 12px}
  .sheet-heading{gap:7px}
  .sheet-edit-button{padding:7px 8px;font-size:11px}
 }
+
+
+/* Install on phone: compact, dismissible, never over the print controls. */
+.install-card[hidden], .install-help [hidden] { display:none!important }
+.install-card {
+  display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+  border:1px solid #40506b; border-radius:13px; margin:-3px 0 14px;
+  background:#172334; padding:11px 13px;
+}
+.install-icon {width:44px;height:44px;object-fit:cover;border-radius:10px;flex:0 0 44px}
+.install-copy{flex:1;min-width:150px}
+.install-copy strong{font-size:13px;color:#f5f7ff}
+.install-copy p{font-size:11px;color:#b2c0d2;margin-top:2px}
+.install-actions{display:flex;align-items:center;gap:7px;margin-left:auto}
+.install-primary {
+  border:1px solid #26ad94;border-radius:9px;min-height:38px;
+  background:#117d69;color:#fff;font-size:12px;font-weight:750;padding:8px 13px;
+}
+.install-primary:hover{background:#168e78}
+.install-dismiss{
+  border:1px solid #465570;border-radius:9px;min-height:38px;
+  background:transparent;color:#c3d0e4;font-size:12px;padding:8px 10px;
+}
+.install-help {
+  position:fixed;inset:0;margin:auto;max-width:min(420px,calc(100vw - 24px));
+  max-height:calc(100dvh - 30px);background:#172232;color:#f3f6fd;
+  border:1px solid #50627c;border-radius:16px;padding:0;box-shadow:0 22px 70px #000a;
+}
+.install-help::backdrop{background:#030814bb}
+.install-help-body{padding:18px;display:grid;gap:13px;overflow:auto;max-height:calc(100dvh - 30px)}
+.install-help-head{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.install-help-head h2{font-size:18px}
+.install-help-head button{
+  width:36px;height:36px;border:1px solid #50627d;background:#263750;color:#fff;
+  border-radius:8px;font-size:22px;flex-shrink:0;
+}
+.install-help p,.install-help li{font-size:13px;line-height:1.6;color:#d3ddec}
+.install-help ol{padding-left:21px;margin:8px 0 1px;display:grid;gap:8px}
+.install-help li strong{color:#fff}
+.install-help .install-help-note{font-size:11px;color:#a7b8ce}
+@media(max-width:600px) {
+  .install-card{gap:9px;padding:10px}
+  .install-icon{width:40px;height:40px;flex-basis:40px}
+  .install-copy{min-width:150px}
+  .install-actions{width:100%;justify-content:flex-end;margin:0}
+  .install-primary,.install-dismiss{min-height:40px}
+}
