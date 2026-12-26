@@ -1,7 +1,7 @@
 {
-  "name": "DTF Layout — Free 1-Meter Gang Sheet Builder",
+  "name": "DTF Layout — Free Film Sheet Designer",
   "short_name": "DTF Layout",
-  "description": "Upload artwork, choose quantities and print sizes, automatically arrange a 1-meter film, and download printable PNGs.",
+  "description": "Upload DTF artwork, set real print sizes, auto-arrange, and download sheets. Free mobile and desktop tool.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -19,10 +19,24 @@
   ],
   "icons": [
     {
+      "src": "./icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any"
+    },
+    {
       "src": "./icon.svg",
       "type": "image/svg+xml",
       "sizes": "any",
-      "purpose": "any maskable"
+      "purpose": "maskable"
     }
-  ]
+  ],
+  "id": "./",
+  "prefer_related_applications": false
 }
