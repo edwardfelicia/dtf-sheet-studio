@@ -3,9 +3,9 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Private, zero-dependency DTF gang-sheet and profit planner",
+  "description": "Free, mobile-friendly, offline-capable DTF film layout tool",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check src/engine.js && node --check src/shape-engine.js && node --check src/export.js && node --check src/storage.js && node --check src/simple-app.js && node --check src/background-utils.js && node --check src/background-editor.js && node --check src/bg-ai-worker.js"
+    "check": "node --check src/engine.js && node --check src/shape-engine.js && node --check src/export.js && node --check src/storage.js && node --check src/simple-app.js && node --check src/background-utils.js && node --check src/background-editor.js && node --check src/bg-ai-worker.js && node --check src/install.js"
   }
 }
