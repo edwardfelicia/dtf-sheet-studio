@@ -1,0 +1,44 @@
+name: Prepare installable phone icons
+on:
+  push:
+    paths:
+      - scripts/make_pwa_icons.py
+      - .github/workflows/prepare-pwa-icons.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  icons:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate Android and iPhone PNG icons
+        run: python scripts/make_pwa_icons.py
+      - name: Verify image dimensions and binary signatures
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          for n in (180, 192, 512):
+              data = Path(f'icon-{n}.png').read_bytes()
+              assert data[:8] == b'\x89PNG\r\n\x1a\n'
+              assert int.from_bytes(data[16:20], 'big') == n
+              assert int.from_bytes(data[20:24], 'big') == n
+              print(f'{n}x{n}: ok')
+          PY
+      - name: Commit generated PNGs to Pages root
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add icon-180.png icon-192.png icon-512.png
+          if git diff --cached --quiet; then
+            echo "Icons already current"
+          else
+            git commit -m "Add raster install icons for Android and iPhone"
+            git push origin HEAD:main
+          fi
