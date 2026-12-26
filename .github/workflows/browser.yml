@@ -32,6 +32,8 @@ jobs:
         run: node tests/units-smoke.mjs
       - name: Test mouse and phone touch panning without moving artwork
         run: node tests/pan-smoke.mjs
+      - name: Test iPhone and Android install prompts and icons
+        run: node tests/install-smoke.mjs
       - name: Upload interface screenshots for QA
         if: always()
         uses: actions/upload-artifact@v4
@@ -46,4 +48,6 @@ jobs:
             test-units-mobile.png
             test-pan-desktop.png
             test-pan-mobile.png
+            test-install-android.png
+            test-install-iphone.png
           if-no-files-found: ignore
