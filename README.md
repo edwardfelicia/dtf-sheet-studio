@@ -16,6 +16,16 @@ The app still has just three visible steps. The background editor appears only w
 
 **22 × 39 inches is only the starting film size**. Tap **Edit size** in Step 2 to enter your printer's actual width and length (inches, cm or mm), or tap **Reset to default** to return to 22 × 39 inches. The film dimensions can be changed for each order. Each copy keeps its actual print size; the tool does **not** shrink the art just to make more fit. It trims **transparent** padding automatically when importing images. Complex translucent or very fine outlines are approximated on a 2.54-mm grid; this is not perfect contour nesting and must be checked before printing. Filling the remaining film is optional because unneeded extra copies do not necessarily save money.
 
+## Install on Android or iPhone (free)
+
+Open **https://edwardfelicia.github.io/dtf-sheet-studio/** on the phone. A small **Install DTF Layout** invitation appears when the app is opened in a mobile browser. The invitation is optional and can be dismissed without interrupting the editor. It will not appear if the app is already running from the Home Screen.
+
+- **Android:** Tap **Install app** if the browser supports it. If the browser can't open the native install prompt, tap **How to install**; in Chrome use **⋮ → Install app** or **Add to Home screen**, then confirm.
+- **iPhone:** Tap **How to add**. Open the website in Safari, then tap **Share → Add to Home Screen → Open as Web App → Add**. iOS doesn't let a website force this popup.
+- If the link was opened inside a messaging-app mini-browser, open it in **Chrome or Safari** first.
+
+Once installed, DTF Layout appears as an icon alongside other phone apps. Its core tools can reopen offline **after they have been cached on that device**; optional AI background removal needs a one-time model download. Future website updates do not require reinstalling the app: open it online (or refresh) to get the latest version. Editable layouts are still stored on that phone, so download a JSON backup before deleting browser or app data.
+
 ## Print safety
 
 Ask the printing shop to confirm:
