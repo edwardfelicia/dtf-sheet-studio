@@ -13,26 +13,65 @@ async function runtime(){
   }).catch(e=>{runtimePromise=null;throw e});
   return runtimePromise;
 }
-async function fetchPart(i){
+const PART_LIMIT=48*1024*1024;
+const MODEL_LIMIT=64*1024*1024;
+async function readBounded(response,limit){
+  if(!response.ok)throw Error('Model download failed: HTTP '+response.status);
+  const type=response.headers.get('content-type')||'';
+  if(/text\/html|application\/json/i.test(type))throw Error('Model endpoint returned an unexpected document.');
+  const length=Number(response.headers.get('content-length'));
+  if(length>limit)throw Error('Model part is too large.');
+  if(!response.body)throw Error('Model response is empty.');
+  const reader=response.body.getReader(),chunks=[];
+  let total=0;
+  try{
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done)break;
+      total+=value.byteLength;
+      if(total>limit)throw Error('Model part exceeds size limit.');
+      chunks.push(value);
+    }
+    if(total<1024)throw Error('Model part is incomplete.');
+    const data=new Uint8Array(total);
+    let offset=0;
+    for(const chunk of chunks){data.set(chunk,offset);offset+=chunk.byteLength;}
+    return data.buffer;
+  }catch(error){try{await reader.cancel();}catch(_){}throw error;}
+}
+async function fetchPart(i,remaining){
+  const limit=Math.min(PART_LIMIT,remaining);
   const url=MODEL_URL+String(i).padStart(2,'0');
-  const cache='caches' in self?await caches.open('dtf-isnet-int8-v1'):null;
-  let response=cache?await cache.match(url):null;
-  if(!response){
-    response=await fetch(url);
-    if(!response.ok)throw Error('Model download failed: HTTP '+response.status);
-    if(cache)try{await cache.put(url,response.clone())}catch(_){}
+  let cache=null;
+  try{if('caches' in self)cache=await caches.open('dtf-isnet-int8-v1');}catch(_){}
+  if(cache){
+    try{
+      const saved=await cache.match(url);
+      if(saved)return await readBounded(saved,limit);
+    }catch(_){try{await cache.delete(url);}catch(_){}}
   }
-  return response.arrayBuffer();
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),120000);
+  try{
+    const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
+    const data=await readBounded(response,limit);
+    if(cache)try{await cache.put(url,new Response(data,{headers:{'Content-Type':'application/octet-stream'}}));}catch(_){}
+    return data;
+  }finally{clearTimeout(timeout);}
 }
 async function session(ort){
   if(!sessionPromise)sessionPromise=(async()=>{
     const parts=[];
+    let total=0;
     for(let i=0;i<3;i++){
       report('Downloading free 47 MB AI model: file '+(i+1)+' of 3…');
-      parts.push(await fetchPart(i));
+      const part=await fetchPart(i,MODEL_LIMIT-total);
+      total+=part.byteLength;
+      parts.push(part);
     }
     report('Preparing AI model on this device…');
-    const merged=new Uint8Array(parts.reduce((n,p)=>n+p.byteLength,0));
+    if(total>MODEL_LIMIT)throw Error('AI model exceeds total size limit.');
+    const merged=new Uint8Array(total);
     let offset=0;
     for(const part of parts){merged.set(new Uint8Array(part),offset);offset+=part.byteLength;}
     const result=await ort.InferenceSession.create(merged.buffer,{

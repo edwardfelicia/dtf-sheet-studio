@@ -1,7 +1,8 @@
 // DTF Sheet Studio: a focused 1-meter film layout tool.
 // Private, dependency-free, and deliberately limited to upload -> arrange -> export.
 import { DEFAULTS, optimize, preflight, sheetValid, fillRemaining } from './engine.js';
-import { newProject, makeId, importArtwork, saveLocal, openLocal, parseProject } from './storage.js';
+import { newProject, makeId, importArtwork, snapshotLocal, saveSnapshot, listLocal, openLocal, parseProject } from './storage.js';
+import { recordDiagnostic, setSaveState, watchServiceWorker } from './reliability.js';
 import { drawPlacement, exportPng, zipPngFiles, download } from './export.js';
 import { optimizeContours, validateContours, addContourExtras } from './shape-engine.js';
 import { setupBackgroundEditor } from './background-editor.js';
@@ -15,7 +16,8 @@ const state = {
   initialized: false, extraCounts: {}, shapeMasks: null,
   manualMode: false, drag: null, selectedKey: null, previewScale: 1, generation: 0,
   shapeTimer: null, zoom: 1, pinch: null, pan: null, hitCanvas: null,
-  layoutVersion: 0, prepared: null, exporting: false
+  layoutVersion: 0, prepared: null, exporting: false,
+  saveQueue: Promise.resolve(), saveSequence: 0, pendingSave: false
 };
 const clean = value => String(value ?? '').replace(/[&<>"']/g,
   ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[ch]);
@@ -61,14 +63,100 @@ function toast(message, error = false) {
 function persist() {
   if (!state.initialized) return;
   clearTimeout(state.saving);
-  state.saving = setTimeout(async () => {
+  state.pendingSave=true;
+  setSaveState('pending');
+  state.saving=setTimeout(flushSave,900);
+}
+function flushSave() {
+  clearTimeout(state.saving);
+  state.saving=null;
+  if (!state.pendingSave) return state.saveQueue;
+  state.pendingSave=false;
+  const seq=++state.saveSequence, project=state.project;
+  let snapshot;
+  try {snapshot=snapshotLocal(project);}
+  catch (error) {recordDiagnostic('save-failed',error);setSaveState('error');return state.saveQueue;}
+  state.saveQueue=state.saveQueue.then(async()=>{
     try {
-      await saveLocal(state.project);
-      localStorage.setItem(STORE_KEY, state.project.id);
-    } catch (_) {
-      toast('Cannot save on this device. Use "Save editable layout" to keep a backup.', true);
+      const result=await saveSnapshot(snapshot);
+      if (state.project===project) localStorage.setItem(STORE_KEY,project.id);
+      if (seq===state.saveSequence && state.project===project && !state.pendingSave) {
+        setSaveState('saved',result.modifiedAt,result.hasPrevious);
+      }
+    } catch (error) {
+      recordDiagnostic('save-failed',error);
+      if (seq===state.saveSequence && state.project===project) {
+        setSaveState('error');
+        toast('Cannot save on this device. Use "Save editable layout" to keep a backup.',true);
+      }
     }
-  }, 900);
+  });
+  return state.saveQueue;
+}
+function isSimpleProject(project) {
+  return !!project?.bundles?.every(b=>b.parts?.front?.assetId &&
+    Object.values(b.parts).filter(p=>p?.assetId).length===1);
+}
+function applyProject(project) {
+  state.project=project;
+  state.images.clear(); state.page=0;
+  state.manualMode=false;state.drag=null;state.selectedKey=null;
+  recompute();
+}
+let recoveryOptions=[], recoveryRefresh=0;
+async function refreshRecovery() {
+  const refresh=++recoveryRefresh;
+  const select=$('recoverySelect');
+  select.replaceChildren(new Option('Choose a saved layout',''));
+  recoveryOptions=[];
+  $('recoverButton').disabled=true;
+  try {
+    await flushSave();
+    const entries=await listLocal();
+    if(refresh!==recoveryRefresh)return;
+    for (const entry of entries.slice(0,100)) {
+      for (const previous of entry.hasPrevious ? [false,true] : [false]) {
+        const time=previous ? entry.previousModifiedAt : entry.modifiedAt;
+        const label=(entry.title || 'Saved layout')+' — '+(previous?'Previous checkpoint':'Saved copy')+
+          (Number.isFinite(time)?' · '+new Date(time).toLocaleString():'');
+        const index=recoveryOptions.push({id:entry.id,previous})-1;
+        select.add(new Option(label,String(index)));
+      }
+    }
+    $('recoveryStatus').textContent=entries.length
+      ? 'Choose a saved layout. Recovery opens a new copy; existing saved records are kept.'
+      : 'No saved layouts found on this device. You can still open an editable JSON backup.';
+  } catch (error) {
+    if(refresh!==recoveryRefresh)return;
+    recordDiagnostic('recovery-failed',error);
+    $('recoveryStatus').textContent='Local storage is unavailable. Try an editable JSON backup.';
+  }
+}
+async function recoverSelected() {
+  const value=$('recoverySelect').value;
+  const option=value===''?null:recoveryOptions[Number(value)];
+  if (!option || state.busy) return;
+  if (count() && !confirm('Open a recovered copy? Your current saved layout will be kept. Save an editable backup first if autosave has failed.')) return;
+  state.busy=true;
+  $('recoverButton').disabled=true;
+  try {
+    await flushSave();
+    const recovered=await openLocal(option.id,option.previous);
+    if (!isSimpleProject(recovered)) throw Error('Saved layout is missing, damaged or uses unsupported older shirt parts.');
+    recovered.id=makeId();
+    applyProject(recovered);
+    await flushSave();
+    recordDiagnostic('recovery-opened');
+    $('recoveryStatus').textContent='Recovered copy opened. Check the layout before printing.';
+    toast('Recovered layout opened as a new copy.');
+  } catch (error) {
+    recordDiagnostic('recovery-failed',error);
+    $('recoveryStatus').textContent='Could not recover this record. Try its previous checkpoint or an editable backup.';
+  } finally {
+    state.busy=false;
+    render();
+    $('recoverButton').disabled=$('recoverySelect').value==='';
+  }
 }
 function currentProblems() {
   const plan = currentPlan();
@@ -520,7 +608,7 @@ async function addFiles(files) {
           parts: { front: { assetId: asset.id, widthIn: designWidth(index), trim: true } }
         });
         success++;
-      } catch (error) { toast('Could not add ' + file.name + ': ' + error.message, true); }
+      } catch (error) { recordDiagnostic('artwork-import-failed',error);toast('Could not add ' + file.name + ': ' + error.message, true); }
     }
     if (success) {
       state.page = 0;
@@ -766,6 +854,7 @@ async function sharePrepared() {
     await navigator.share({files:[ready.file], title:ready.name});
     if (state.prepared === ready) $('preparedStatus').textContent = 'Share action completed. Check your chosen destination.';
   } catch (error) {
+    if (error?.name !== 'AbortError') recordDiagnostic('share-failed',error);
     if (state.prepared !== ready) return;
     $('preparedStatus').textContent = error.name === 'AbortError'
       ? 'Sharing cancelled. Your file is still ready.'
@@ -826,6 +915,7 @@ async function exportSheets(all = false) {
     }
     $('preparedStatus').textContent = 'File ready. Tap Save or Share. You can retry without preparing it again.';
   } catch (error) {
+    recordDiagnostic('export-failed',error);
     toast('Could not prepare file: ' + (error.message || String(error)) +
       '. Try Chrome or a PC if the print file is too large.', true);
   } finally {
@@ -846,17 +936,14 @@ async function openBackup(file) {
   try {
     if (file.size > 120 * 1024 * 1024) throw Error('File is too large.');
     const project = parseProject(await file.text());
-    const supported = project.bundles.every(b => {
-      const roles = Object.values(b.parts || {}).filter(x => x?.assetId);
-      return roles.length === 1 && b.parts.front?.assetId;
-    });
-    if (!supported) throw Error('This file contains multiple shirt-part designs from an older version.');
-    state.project = project;
-    state.images.clear(); state.page = 0;
-    state.manualMode = false; state.drag = null; state.selectedKey = null;
-    recompute();
-    toast('Saved layout opened.');
-  } catch (error) { toast('Cannot open layout: ' + error.message, true); }
+    if (!isSimpleProject(project)) throw Error('This file contains multiple shirt-part designs from an older version.');
+    await flushSave();
+    // Keep a portable backup import as a separate copy; never replace an
+    // existing IndexedDB record just because an imported JSON reused its ID.
+    project.id=makeId();
+    applyProject(project);
+    toast('Saved layout opened as a new copy.');
+  } catch (error) { recordDiagnostic('backup-import-failed',error);toast('Cannot open layout: ' + error.message, true); }
 }
 function bind() {
   backgroundEditor = setupBackgroundEditor({
@@ -992,12 +1079,14 @@ function bind() {
   $('sharePrepared').addEventListener('click', sharePrepared);
   $('dismissPrepared').addEventListener('click', clearPrepared);
   $('saveBackup').addEventListener('click', saveBackup);
+  $('saveLocallyNow').addEventListener('click',()=>{if(!state.busy){persist();flushSave();}});
   $('openBackup').addEventListener('change', async event => {
     await openBackup(event.target.files?.[0]);
     event.target.value = '';
   });
-  $('clearButton').addEventListener('click', () => {
-    if (count() && !confirm('Clear these designs and start a new sheet?')) return;
+  $('clearButton').addEventListener('click', async () => {
+    if (state.busy || (count() && !confirm('Start a new sheet? Your previous saved layout can be opened from recovery.'))) return;
+    await flushSave();
     const previousUnit = unit();
     clearManual();
     state.zoom=1;
@@ -1013,19 +1102,34 @@ function bind() {
     recompute();
     toast('New sheet is ready.');
   });
+  $('refreshRecovery').addEventListener('click',refreshRecovery);
+  $('recoverySelect').addEventListener('change',()=>{$('recoverButton').disabled=$('recoverySelect').value==='';});
+  $('recoverButton').addEventListener('click',recoverSelected);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushSave();});
+  window.addEventListener('pagehide',flushSave);
   window.addEventListener('resize', () => requestAnimationFrame(drawPreview));
 }
 async function init() {
   bind();
   try {
-    const id = localStorage.getItem(STORE_KEY);
-    const previous = id ? await openLocal(id) : null;
-    if (previous?.bundles?.every(b => b.parts?.front && Object.values(b.parts).filter(p => p?.assetId).length === 1))
-      state.project = previous;
-  } catch (_) { /* private mode remains usable via a JSON backup */ }
-  state.initialized = true;
+    const id=localStorage.getItem(STORE_KEY);
+    if (id) {
+      const previous=await openLocal(id);
+      if (!isSimpleProject(previous)) throw Error('Saved layout unavailable or unsupported');
+      state.project=previous;
+      setSaveState('restored');
+    }
+  } catch (error) {
+    recordDiagnostic('restore-failed',error);
+    setSaveState('restore-error');
+    $('recoveryDetails').open=true;
+    $('recoveryStatus').textContent='The last layout could not be restored. Its stored record has not been replaced. Choose a saved copy or checkpoint below.';
+    toast('Last layout could not be restored. Use recovery or an editable backup.',true);
+  }
+  // Recompute without autosaving a blank project over the last known pointer.
   recompute();
+  state.initialized=true;
   if ('serviceWorker' in navigator && location.protocol.startsWith('http'))
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    watchServiceWorker();
 }
-init().catch(error => toast('Could not start layout tool: ' + error.message, true));
+init().catch(error => {recordDiagnostic('startup-failed',error);toast('Could not start layout tool: '+error.message,true);});

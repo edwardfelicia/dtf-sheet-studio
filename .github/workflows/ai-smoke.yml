@@ -1,6 +1,15 @@
 name: AI background removal integration test
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/bg-ai-worker.js'
+      - 'src/background-editor.js'
+      - 'src/reliability.js'
+      - 'index.html'
+      - 'tests/ai-smoke.mjs'
+      - '.github/workflows/ai-smoke.yml'
 permissions:
   contents: read
 jobs:

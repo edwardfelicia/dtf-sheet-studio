@@ -1,3 +1,4 @@
+import { recordDiagnostic } from './reliability.js';
 // Background cutout editor (MIT). Everything happens locally in the browser.
 // Simple flat backgrounds use flood fill; optional complex-scene AI uses a
 // separate Worker loading the open-source ISNet model. No image uploads.
@@ -184,6 +185,7 @@ export function setupBackgroundEditor({getProject,onApply,onToast,autoEnabled=()
       setAlpha(new Uint8ClampedArray(response.buffer),response.width,response.height);
       status('AI cutout ready! Check letters and edges. Use Restore if anything is missing.','good');
     }catch(error){
+      recordDiagnostic('ai-failed',error);
       status('AI could not finish: '+(error?.message||String(error))+
         '. Try the plain background remover, manual brush or another browser.','error');
       stopAI();

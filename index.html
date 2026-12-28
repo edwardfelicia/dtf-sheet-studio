@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#121924">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -159,7 +161,29 @@
           <label class="secondary-button full-width import-button" for="openBackup">↑ Open saved layout</label>
           <input type="file" id="openBackup" accept=".json,application/json">
           <button id="clearButton" type="button" class="danger-button full-width">Start a new sheet</button>
+          <button id="saveLocallyNow" type="button" class="secondary-button full-width">Save on this device now</button>
+          <p class="hint" id="localSaveStatus" role="status" aria-live="polite">No changes saved yet. Save an editable file for important jobs.</p>
           <p class="hint">Layouts are saved on this device. Save an editable file to reopen the design on a different phone or computer.</p>
+        </div>
+      </details>
+      <details class="options" id="recoveryDetails">
+        <summary>Recover a saved layout</summary>
+        <div class="options-body">
+          <button id="refreshRecovery" type="button" class="secondary-button full-width">Find saved layouts</button>
+          <label class="one-field">Saved layouts<select id="recoverySelect"><option value="">Choose a saved layout</option></select></label>
+          <button id="recoverButton" type="button" class="secondary-button full-width" disabled>Open recovered copy</button>
+          <p class="hint" id="recoveryStatus" role="status" aria-live="polite">Small layouts may have a previous checkpoint. Backups on this device are not a substitute for an exported JSON file.</p>
+        </div>
+      </details>
+      <details class="options" id="supportDetails">
+        <summary>App health &amp; support <span id="appVersion">v2.1.0</span></summary>
+        <div class="options-body">
+          <p class="hint" id="appHealthStatus" role="status" aria-live="polite">Checking offline support…</p>
+          <p class="hint">Diagnostics are kept on this device for this session. They contain no artwork, filenames, project titles, or raw error messages. Nothing is sent automatically.</p>
+          <button id="copyDiagnostics" type="button" class="secondary-button full-width">Show / copy diagnostic report</button>
+          <textarea id="diagnosticReport" class="diagnostic-report" rows="7" aria-label="Local diagnostic report" readonly hidden></textarea>
+          <p id="diagnosticStatus" class="hint" role="status" aria-live="polite"></p>
+          <a href="https://github.com/edwardfelicia/dtf-sheet-studio/actions/workflows/health.yml" target="_blank" rel="noopener noreferrer">Public availability checks</a>
         </div>
       </details>
     </section>
@@ -249,6 +273,7 @@
   <div class="progress-card"><strong id="progressTitle">Preparing print file…</strong><progress id="progressBar" value="0" max="100"></progress><p id="progressValue">0%</p></div>
 </div>
 <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
+<script type="module" src="./src/reliability.js"></script>
 <script type="module" src="./src/install.js"></script>
 <script type="module" src="./src/simple-app.js"></script>
 </body>

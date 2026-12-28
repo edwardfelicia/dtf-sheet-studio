@@ -2,6 +2,8 @@ name: Browser workflow smoke test
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -34,6 +36,8 @@ jobs:
         run: node tests/pan-smoke.mjs
       - name: Test iPhone and Android install prompts and icons
         run: node tests/install-smoke.mjs
+      - name: Test local recovery, diagnostics and offline cache isolation
+        run: node tests/reliability-smoke.mjs
       - name: Upload interface screenshots for QA
         if: always()
         uses: actions/upload-artifact@v4
@@ -51,3 +55,21 @@ jobs:
             test-install-android.png
             test-install-iphone.png
           if-no-files-found: ignore
+  webkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install test-only WebKit engine
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps webkit
+      - name: Start local static site
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/dtf-webkit.log 2>&1 &
+          sleep 2
+      - name: Verify 300 PPI export on WebKit
+        run: node tests/webkit-export-smoke.mjs
