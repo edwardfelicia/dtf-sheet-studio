@@ -64,6 +64,11 @@ input:focus,select:focus{border-color:#a28eff}
 .notice{padding:10px 12px;border:1px solid #785b40;background:#3c3227;color:#ffe0ad;border-radius:10px;margin-top:12px;font-size:12px;line-height:1.5}
 .notice.ok{background:#16362e;color:#b7ffe4;border-color:#2c705d}
 #downloadZip{margin-top:9px}
+.prepared-file{display:grid;gap:9px;margin-top:12px;padding:12px;border:1px solid #38a98e;border-radius:12px;background:#142d32}
+.prepared-file[hidden],#sharePrepared[hidden]{display:none!important}
+.prepared-file .prepared-name{overflow-wrap:anywhere;font-weight:600;margin:0}
+.prepared-file .hint{margin:0}
+.prepared-file a.download-button{text-decoration:none;color:inherit;box-sizing:border-box}
 .options{margin-top:12px;border-top:1px solid #34435b}
 .options summary{padding:13px 0 5px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;color:#bfcfe4;font-weight:750;font-size:12px;gap:8px;list-style:none}
 .options summary::-webkit-details-marker{display:none}

@@ -92,17 +92,37 @@ try {
   assert.doesNotMatch(await page.locator('#layoutStatus').innerText(),/optional extras/);
   assert.equal(await page.locator('#extraSummary').isVisible(),false);
 
-  // Lower PPI only for the automated PNG integrity test.
-  await page.locator('#printerOptions').evaluate(el => el.open = true);
-  await page.locator('#ppi').selectOption('150');
-  await page.waitForFunction(() => document.querySelector('#downloadHint')?.textContent?.includes('150 PPI'));
-  const pngWait = page.waitForEvent('download', {timeout: 180000});
+  // Full-resolution PNG on a phone-sized viewport; require a real Save click.
+  await page.setViewportSize({width:390,height:844});
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'canShare', {configurable:true,value:({files}) => files[0] instanceof File});
+    Object.defineProperty(navigator, 'share', {configurable:true,value:async ({files}) => {
+      window.sharedPrint = {name:files[0].name,size:files[0].size,active:navigator.userActivation?.isActive};
+    }});
+  });
+  let downloadCount=0;
+  page.on('download',()=>downloadCount++);
   await page.locator('#downloadPng').click();
+  await page.locator('#preparedFile').waitFor({state:'visible',timeout:180000});
+  assert.equal(downloadCount,0,'Preparing must not trigger a download');
+  const readyUrl=await page.locator('#savePrepared').getAttribute('href');
+  await page.locator('#sharePrepared').click();
+  assert.match(await page.locator('#preparedStatus').innerText(),/Share action completed/);
+  assert.match(await page.evaluate(()=>window.sharedPrint.name),/300PPI\.png$/);
+  assert.equal(await page.evaluate(()=>window.sharedPrint.active),true);
+  const pngWait = page.waitForEvent('download', {timeout: 180000});
+  await page.locator('#savePrepared').click();
   const png = await pngWait;
   const image = await readFile(await png.path());
   assert.equal(image.subarray(1,4).toString(), 'PNG');
-  assert.equal(image.readUInt32BE(16), 3300);
-  assert.equal(image.readUInt32BE(20), 5850);
+  assert.equal(image.readUInt32BE(16), 6600);
+  assert.equal(image.readUInt32BE(20), 11700);
+  assert.equal(image[25],6,'RGBA transparency must be preserved');
+  const retryWait=page.waitForEvent('download');
+  await page.locator('#savePrepared').click();
+  const retry=await retryWait;
+  assert.equal(await page.locator('#savePrepared').getAttribute('href'),readyUrl);
+  assert.deepEqual(await readFile(await retry.path()),image);
   let off = 8, phys = 0; const payload = [];
   while (off < image.length) {
     const length = image.readUInt32BE(off);
@@ -111,8 +131,17 @@ try {
     if (type === 'pHYs') phys = image.readUInt32BE(off+8);
     off += length + 12;
   }
-  assert.equal(phys, 5906);
-  assert.equal(inflateSync(Buffer.concat(payload)).length, 5850 * (1 + 3300 * 4));
+  assert.equal(phys, 11811);
+  const pixels=inflateSync(Buffer.concat(payload));
+  assert.equal(pixels.length, 11700 * (1 + 6600 * 4));
+  assert.equal(pixels[4],0,'Film corner remains transparent');
+  assert.ok(pixels.some((v,i)=>i%4===0 && v!==0),'Artwork is present');
+  // Make a lower-resolution ZIP only after checking the actual 300 PPI PNG.
+  await page.setViewportSize({width:1100,height:900});
+  await page.locator('#printerOptions').evaluate(el => el.open = true);
+  await page.locator('#ppi').selectOption('150');
+  await page.waitForFunction(() => document.querySelector('#downloadHint')?.textContent?.includes('150 PPI'));
+  assert.equal(await page.locator('#preparedFile').isVisible(),false,'Changed print settings invalidate the prepared file');
 
   // Increase quantity to span multiple sheets; ZIP must be extractable.
   await page.locator('[data-field="qty"]').first().fill('12');
@@ -121,8 +150,11 @@ try {
     const label=document.querySelector('#layoutStatus')?.textContent || '';
     return label.includes('18 copies arranged') && !label.includes('· 1 sheet ·');
   }, {timeout:15000});
-  const zipWait=page.waitForEvent('download',{timeout:240000});
   await page.locator('#downloadZip').click();
+  await page.locator('#preparedFile').waitFor({state:'visible',timeout:240000});
+  assert.equal(await page.locator('#savePrepared').innerText(),'↓ Save ZIP');
+  const zipWait=page.waitForEvent('download',{timeout:240000});
+  await page.locator('#savePrepared').click();
   const zip=await zipWait;
   assert.ok(zip.suggestedFilename().endsWith('.zip'));
   assert.match(execFileSync('unzip',['-t',await zip.path()],{encoding:'utf8'}),/No errors detected/);

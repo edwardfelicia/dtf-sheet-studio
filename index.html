@@ -139,8 +139,17 @@
 
     <section class="panel download-panel" id="downloadSection">
       <div class="section-heading"><span class="step">3</span><div><h2>Download your sheet</h2><p>Send the PNG file to your printing shop.</p></div></div>
-      <button id="downloadPng" type="button" class="download-button" disabled>↓ Download PNG</button>
-      <button id="downloadZip" type="button" class="secondary-button full-width" hidden>↓ Download all sheets (ZIP)</button>
+      <button id="downloadPng" type="button" class="download-button" disabled>Prepare PNG</button>
+      <button id="downloadZip" type="button" class="secondary-button full-width" hidden>Prepare all sheets (ZIP)</button>
+      <div id="preparedFile" class="prepared-file" hidden>
+        <strong>File ready</strong>
+        <p id="preparedName" class="prepared-name"></p>
+        <p id="preparedSize" class="hint"></p>
+        <a id="savePrepared" class="download-button">↓ Save PNG</a>
+        <button id="sharePrepared" type="button" class="secondary-button full-width" hidden>Share / Save to Files</button>
+        <p id="preparedStatus" class="hint" role="status" aria-live="polite"></p>
+        <button id="dismissPrepared" type="button" class="secondary-button full-width">Close ready file</button>
+      </div>
       <p class="hint" id="downloadHint">Transparent PNG · 300 PPI. Confirm the printer accepts your chosen sheet size and format.</p>
 
       <details class="options">

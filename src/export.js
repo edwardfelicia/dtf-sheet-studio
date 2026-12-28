@@ -78,7 +78,7 @@ export async function exportPng(project, page, onProgress = () => {}) {
   const ppi = Number(settings.ppi);
   const width = Math.round(settings.sheetW * ppi);
   const height = Math.round(settings.sheetH * ppi);
-  if (!width || !height || width > 30000 || height > 48000) throw Error('Export size is invalid.');
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0 || width > 30000 || height > 48000) throw Error('Export size is invalid.');
   if (!('CompressionStream' in window)) throw Error('This browser lacks streaming PNG support. Update Chrome, Safari or Firefox.');
   const images = await loadImages(project, page.placements);
   const cs = new CompressionStream('deflate');
@@ -91,29 +91,38 @@ export async function exportPng(project, page, onProgress = () => {}) {
       if (value?.length) parts.push(pngChunk('IDAT', value));
     }
   })();
+  // Observe failures immediately, then propagate them when the writer finishes.
+  readTask.catch(() => {});
   const stripe = Math.max(8, Math.min(64, Math.floor(2500000 / (width * 4))));
+  // Limit both canvas dimensions for mobile WebKit; tiles are stitched into the
+  // original full-width PNG scanlines with no change to dimensions or PPI.
+  const tileWidth = Math.min(width, 4096);
   const canvas = document.createElement('canvas');
-  canvas.width = width; canvas.height = stripe;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true, alpha: true });
-  if (!ctx) throw Error('Canvas not available at this resolution.');
+  const scanline = width * 4;
   try {
+    canvas.width = tileWidth; canvas.height = stripe;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true, alpha: true });
+    if (!ctx) throw Error('Canvas not available at this resolution.');
     for (let y = 0; y < height; y += stripe) {
       const rows = Math.min(stripe, height - y);
-      if (canvas.height !== rows) canvas.height = rows;
-      ctx.clearRect(0, 0, width, rows);
-      for (const p of page.placements) {
-        const top = p.y * ppi, bottom = (p.y + p.h) * ppi;
-        if (bottom < y || top > y + rows) continue;
-        drawPlacement(ctx, p, images[p.assetId], ppi, y);
-      }
-      const image = ctx.getImageData(0, 0, width, rows);
-      const scanline = width * 4;
       const raw = new Uint8Array((scanline + 1) * rows);
-      for (let row = 0; row < rows; row++)
-        raw.set(image.data.subarray(row * scanline, (row + 1) * scanline), row * (scanline + 1) + 1);
+      const active = page.placements.filter(p => (p.y + p.h) * ppi >= y && p.y * ppi <= y + rows);
+      for (let x = 0; active.length && x < width; x += tileWidth) {
+        const cols = Math.min(tileWidth, width - x);
+        const visible = active.filter(p => (p.x + p.w) * ppi >= x && p.x * ppi <= x + cols);
+        if (!visible.length) continue; // empty film is already transparent in raw
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, tileWidth, stripe);
+        ctx.setTransform(1, 0, 0, 1, -x, 0);
+        for (const p of visible) drawPlacement(ctx, p, images[p.assetId], ppi, y);
+        const image = ctx.getImageData(0, 0, cols, rows);
+        const tileScan = cols * 4;
+        for (let row = 0; row < rows; row++)
+          raw.set(image.data.subarray(row * tileScan, (row + 1) * tileScan), row * (scanline + 1) + 1 + x * 4);
+      }
       await writer.write(raw);
       onProgress(Math.round((y + rows) / height * 100));
-      if ((y / stripe) % 4 === 0) await new Promise(resolve => requestAnimationFrame(resolve));
+      if ((y / stripe) % 4 === 0) await new Promise(resolve => setTimeout(resolve, 0));
     }
     await writer.close();
     await readTask;
@@ -121,6 +130,8 @@ export async function exportPng(project, page, onProgress = () => {}) {
     return new Blob(parts, { type: 'image/png' });
   } catch (error) {
     try { await writer.abort(error); } catch (_) {}
+    try { await reader.cancel(error); } catch (_) {}
+    try { await readTask; } catch (_) {}
     throw error;
   } finally {
     canvas.width = canvas.height = 0;

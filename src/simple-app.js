@@ -14,7 +14,8 @@ const state = {
   page: 0, images: new Map(), busy: false, saving: null, toastTimer: null,
   initialized: false, extraCounts: {}, shapeMasks: null,
   manualMode: false, drag: null, selectedKey: null, previewScale: 1, generation: 0,
-  shapeTimer: null, zoom: 1, pinch: null, pan: null, hitCanvas: null
+  shapeTimer: null, zoom: 1, pinch: null, pan: null, hitCanvas: null,
+  layoutVersion: 0, prepared: null, exporting: false
 };
 const clean = value => String(value ?? '').replace(/[&<>"']/g,
   ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[ch]);
@@ -125,6 +126,7 @@ function applyExtras(rectangularPlan) {
   return rectangularPlan;
 }
 function recompute() {
+  invalidatePrepared();
   const generation = ++state.generation;
   clearTimeout(state.shapeTimer);
   const project = state.project;
@@ -152,6 +154,9 @@ function recompute() {
           shapePlan = extra.plan;
           counts = extra.extraCounts;
         }
+        // Keep the displayed print layout stable once an export has started.
+        if (state.exporting) return;
+        invalidatePrepared();
         state.result.plans[0] = shapePlan;
         state.extraCounts = counts;
         state.shapeMasks = enhanced.masks;
@@ -464,6 +469,7 @@ function render() {
   $('prevPage').disabled = state.page <= 0;
   $('nextPage').disabled = state.page >= sheetN - 1;
   $('downloadPng').disabled = !ready || state.busy;
+  renderPrepared();
   $('downloadZip').hidden = sheetN < 2;
   $('downloadZip').disabled = !ready || state.busy;
   $('downloadHint').textContent =
@@ -675,6 +681,7 @@ function pointerUp(event) {
   } else {
     if(!state.project.manuals)state.project.manuals={};
     state.project.manuals[manualId(currentPlan(),currentSheet(),piece)]={x:piece.x,y:piece.y};
+    if (piece.x !== move.originalX || piece.y !== move.originalY) invalidatePrepared();
     persist();
   }
   render();
@@ -687,7 +694,7 @@ function pointerCancel(event){
   render();
 }
 function manualKeyDown(event){
-  if(!state.manualMode||!state.selectedKey)return;
+  if(state.busy||!state.manualMode||!state.selectedKey)return;
   const offsets={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
   if(!offsets[event.key])return;
   const p=currentSheet()?.placements.find(p=>p.key===state.selectedKey);
@@ -703,9 +710,68 @@ function manualKeyDown(event){
   }
   if(!state.project.manuals)state.project.manuals={};
   state.project.manuals[manualId(currentPlan(),currentSheet(),p)]={x:p.x,y:p.y};
+  if (p.x !== before.x || p.y !== before.y) invalidatePrepared();
+  renderPrepared();
   drawPreview();persist();
 }
 
+// The file remains available until replaced, dismissed or its print layout changes.
+function clearPrepared() {
+  const previous = state.prepared;
+  state.prepared = null;
+  if (previous) {
+    // A browser may still be reading the URL after a real save click.
+    if (previous.saveRequested) setTimeout(() => URL.revokeObjectURL(previous.url), 60000);
+    else URL.revokeObjectURL(previous.url);
+  }
+  renderPrepared();
+}
+function invalidatePrepared() {
+  state.layoutVersion++;
+  clearPrepared();
+}
+function renderPrepared() {
+  const ready = state.prepared;
+  const panel = $('preparedFile'), link = $('savePrepared');
+  panel.hidden = !ready || state.busy;
+  if (!ready) {
+    link.removeAttribute('href');
+    link.removeAttribute('download');
+    $('sharePrepared').hidden = true;
+    return;
+  }
+  $('preparedName').textContent = ready.name;
+  $('preparedSize').textContent = (ready.blob.size / (1024 * 1024)).toFixed(2) + ' MB · ' + ready.description;
+  link.href = ready.url;
+  link.download = ready.name;
+  link.textContent = ready.blob.type === 'application/zip' ? '↓ Save ZIP' : '↓ Save PNG';
+  $('sharePrepared').hidden = !ready.file;
+}
+function prepareDownload(blob, name, description) {
+  let file = null;
+  try {
+    if (typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && typeof File === 'function') {
+      const candidate = new File([blob], name, { type: blob.type });
+      if (navigator.canShare({files:[candidate]})) file = candidate;
+    }
+  } catch (_) { /* the normal Save link is always available */ }
+  clearPrepared();
+  state.prepared = {blob, name, description, file, url: URL.createObjectURL(blob), saveRequested:false};
+}
+async function sharePrepared() {
+  const ready = state.prepared;
+  if (!ready?.file || state.busy) return;
+  try {
+    // Call from the actual button click, before any asynchronous work.
+    await navigator.share({files:[ready.file], title:ready.name});
+    if (state.prepared === ready) $('preparedStatus').textContent = 'Share action completed. Check your chosen destination.';
+  } catch (error) {
+    if (state.prepared !== ready) return;
+    $('preparedStatus').textContent = error.name === 'AbortError'
+      ? 'Sharing cancelled. Your file is still ready.'
+      : 'Sharing was unavailable. Use Save PNG / ZIP instead; your file is still ready.';
+  }
+}
 function progress(active, percent = 0, title = 'Preparing print file…') {
   $('exportProgress').hidden = !active;
   $('progressTitle').textContent = title;
@@ -723,12 +789,20 @@ async function exportSheets(all = false) {
       '\n\nContinue downloading?')) return;
   }
   if (all && plan.pageCount > 50) { toast('Please download each sheet separately.', true);return; }
+  // Freeze any pending background contour refinement to the layout the user saw.
+  clearTimeout(state.shapeTimer);
+  ++state.generation;
+  const version = state.layoutVersion, pageIndex = state.page;
+  const sheet = currentSheet();
+  clearPrepared();
   state.busy = true;
+  state.exporting = true;
   render();
   progress(true);
   try {
     const p = state.project;
     const dpi = p.settings.ppi;
+    const dimensions = shown(p.settings.sheetW, 'in') + ' × ' + shown(p.settings.sheetH, 'in') + ' in · ' + dpi + ' PPI';
     if (all) {
       const files = [];
       for (let i = 0; i < plan.pages.length; i++) {
@@ -740,21 +814,23 @@ async function exportSheets(all = false) {
       }
       progress(true, 100, 'Packaging your sheets…');
       const zip = await zipPngFiles(files);
-      download(zip, 'DTF-' + plan.pageCount + '-sheets.zip');
-      toast('All ' + plan.pageCount + ' sheets downloaded. Confirm the print settings with your shop.');
+      if (version !== state.layoutVersion) throw Error('The layout changed; please prepare the files again');
+      prepareDownload(zip, 'DTF-' + plan.pageCount + '-sheets.zip', plan.pageCount + ' sheets · ' + dimensions);
     } else {
-      const blob = await exportPng(p, currentSheet(), value =>
+      const blob = await exportPng(p, sheet, value =>
         progress(true, value, 'Creating transparent PNG…'));
-      download(blob, 'DTF-sheet-' + (state.page + 1) + '-of-' + plan.pageCount +
+      if (version !== state.layoutVersion || pageIndex !== state.page) throw Error('The layout changed; please prepare the file again');
+      prepareDownload(blob, 'DTF-sheet-' + (pageIndex + 1) + '-of-' + plan.pageCount +
         '-' + shown(p.settings.sheetW, 'in') + 'x' + shown(p.settings.sheetH, 'in') +
-        'in-' + dpi + 'PPI.png');
-      toast('Sheet PNG downloaded. Confirm size and format with the printing shop.');
+        'in-' + dpi + 'PPI.png', dimensions);
     }
+    $('preparedStatus').textContent = 'File ready. Tap Save or Share. You can retry without preparing it again.';
   } catch (error) {
-    toast('Download failed: ' + (error.message || String(error)) +
+    toast('Could not prepare file: ' + (error.message || String(error)) +
       '. Try Chrome or a PC if the print file is too large.', true);
   } finally {
     state.busy = false;
+    state.exporting = false;
     progress(false);
     render();
   }
@@ -763,7 +839,7 @@ function saveBackup() {
   const data = JSON.stringify(state.project);
   const blob = new Blob([data], { type: 'application/json' });
   download(blob, 'DTF-editable-layout.json');
-  toast('Editable layout saved. You can reopen it on another device.');
+  toast('Editable layout download requested. Check your browser downloads.');
 }
 async function openBackup(file) {
   if (!file) return;
@@ -891,8 +967,14 @@ function bind() {
   $('zoomFit').addEventListener('click',()=>{stopSheetPan();setZoom(1);});
   bindSheetPan();
   bindSheetPinch();
-  $('prevPage').addEventListener('click', () => { state.page = Math.max(0, state.page - 1);render(); });
+  $('prevPage').addEventListener('click', () => {
+    if (state.busy) return;
+    if (state.prepared?.blob.type === 'image/png') clearPrepared();
+    state.page = Math.max(0, state.page - 1);render();
+  });
   $('nextPage').addEventListener('click', () => {
+    if (state.busy) return;
+    if (state.prepared?.blob.type === 'image/png') clearPrepared();
     state.page = Math.min((currentPlan()?.pageCount || 1) - 1, state.page + 1);render();
   });
   $('sheetCanvas').addEventListener('pointerdown', pointerDown);
@@ -902,6 +984,13 @@ function bind() {
   $('sheetCanvas').addEventListener('keydown', manualKeyDown);
   $('downloadPng').addEventListener('click', () => exportSheets(false));
   $('downloadZip').addEventListener('click', () => exportSheets(true));
+  $('savePrepared').addEventListener('click', event => {
+    if (!state.prepared || state.busy) { event.preventDefault(); return; }
+    state.prepared.saveRequested = true;
+    $('preparedStatus').textContent = 'Save requested. Check Downloads or Files. If it did not save, tap again or use Share.';
+  });
+  $('sharePrepared').addEventListener('click', sharePrepared);
+  $('dismissPrepared').addEventListener('click', clearPrepared);
   $('saveBackup').addEventListener('click', saveBackup);
   $('openBackup').addEventListener('change', async event => {
     await openBackup(event.target.files?.[0]);
