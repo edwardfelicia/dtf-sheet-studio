@@ -1,5 +1,11 @@
 # DTF Layout changelog
 
+## 2.2.0 — 2026-12-29
+- Local HTTP-style attachment download for PNG and ZIP files; preferred for files at least 50 MiB when available, with direct fallback.
+- Native file picker writes the prepared file to a chosen folder on compatible browsers.
+- Reversible PNG row filters preserve RGBA pixels, dimensions and PPI.
+- Privacy-safe save-route diagnostics, temporary attachment expiry, and regression coverage for PNG files over 100 MiB.
+
 ## 2.1.0 — 2026-12-28
 - Privacy-safe, session-only diagnostics and app version/health information.
 - Visible autosave status; recover saved layouts and eligible previous checkpoints as copies.

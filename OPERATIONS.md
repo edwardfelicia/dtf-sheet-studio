@@ -7,6 +7,11 @@
 - Runtime diagnostics are local and session-only. Users can explicitly copy a sanitized report from Step 3 → App health & support. Never request artwork or project JSON unless necessary and authorized.
 - Version updates: change package.json, src/reliability.js, index.html and sw.js together; run npm run check and npm test, browser tests, then verify deployment. Users should save a backup and close all app windows before opening a waiting update.
 
+## Large-file downloads
+- Prepare the file, then select Save. Local attachment is preferred for files at least 50 MiB when available. Try the alternate link or native folder picker if supported. Browser download requests do not prove completion; the picker reports success after its write stream finishes.
+- Attachment bytes are stored temporarily in an origin-local cache and never uploaded. Links expire after one hour; expired entries are removed on a subsequent visit or export. Closing an unused file removes its staged attachment. Storage eviction, browser restrictions or files above 512 MiB can disable this route; try one sheet at a time or a desktop. Do not clear site data to update the app.
+- Save the layout, close all DTF Layout windows, and reopen online to activate the waiting service-worker release. Check v2.2.0 or later in App health & support.
+
 ## Recover a layout
 - Step 3 → Save or reopen this layout → Save editable layout exports a portable JSON file. Keep important backups outside browser storage.
 - Step 3 → Recover a saved layout → Find saved layouts. Choose a saved record or previous checkpoint and open as a separate copy. Existing records are preserved.

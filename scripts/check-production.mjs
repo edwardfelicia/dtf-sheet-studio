@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 const base='https://edwardfelicia.github.io/dtf-sheet-studio/';
 const hash=data=>createHash('sha256').update(data).digest('hex');
-const paths=['index.html','src/simple-app.js','src/export.js','src/storage.js','src/reliability.js','sw.js','manifest.webmanifest'];
+const paths=['index.html','src/simple-app.js','src/export.js','src/storage.js','src/reliability.js','src/download-local.js','sw.js','manifest.webmanifest'];
 for(const path of paths){
   let failure;
   for(let attempt=0;attempt<3;attempt++){

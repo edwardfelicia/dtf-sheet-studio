@@ -1,9 +1,11 @@
 // Local, intentionally low-cardinality diagnostics. No telemetry endpoint.
-export const APP_VERSION='2.1.0';
+export const APP_VERSION='2.2.0';
 const events=[];
 const allowedCodes=new Set(['startup-failed','runtime-error','promise-rejection','save-failed','restore-failed',
   'recovery-failed','recovery-opened','artwork-import-failed','backup-import-failed','export-failed',
-  'share-failed','ai-failed','offline-cache-failed','update-waiting']);
+  'share-failed','ai-failed','offline-cache-failed','update-waiting','attachment-ready',
+  'attachment-unavailable','attachment-stage-failed','attachment-expired','attachment-save-requested',
+  'blob-save-requested','picker-save-requested','picker-save-complete','picker-save-failed']);
 const allowedTypes=new Set(['Error','TypeError','RangeError','SyntaxError','QuotaExceededError','AbortError',
   'NotAllowedError','NotSupportedError','InvalidStateError','DataError','SecurityError','NetworkError','UnknownError']);
 export function diagnosticEvent(code,error) {
@@ -78,7 +80,9 @@ export function buildDiagnosticReport() {
   return JSON.stringify({app:'DTF Layout',version:APP_VERSION,
     online:navigator.onLine,standalone:!!(window.matchMedia?.('(display-mode: standalone)').matches||navigator.standalone),
     capabilities:{indexedDB:'indexedDB' in window,compressionStream:'CompressionStream' in window,
-      serviceWorker:'serviceWorker' in navigator,fileShare:typeof navigator.share==='function'},
+      serviceWorker:'serviceWorker' in navigator,fileShare:typeof navigator.share==='function',
+      localAttachment:!!navigator.serviceWorker?.controller&&'caches' in window,
+      filePicker:typeof window.showSaveFilePicker==='function'},
     offlineCache:offlineStatus,saveState,checkpointAvailable:checkpoint,
     events:events.slice()},null,2);
 }

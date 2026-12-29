@@ -46,7 +46,7 @@ try{
   await page.locator('#supportDetails').evaluate(el=>el.open=true);
   await page.locator('#copyDiagnostics').click();
   const report=await page.locator('#diagnosticReport').inputValue();
-  assert.match(report,/2\.1\.0/);
+  assert.match(report,/2\.2\.0/);
   assert.match(report,/recovery-opened/);
   assert.doesNotMatch(report,/private-artwork|data:image|My DTF order/);
   // Corrupt the current record, then ensure startup does not overwrite the pointer.

@@ -134,8 +134,21 @@ try {
   assert.equal(phys, 11811);
   const pixels=inflateSync(Buffer.concat(payload));
   assert.equal(pixels.length, 11700 * (1 + 6600 * 4));
-  assert.equal(pixels[4],0,'Film corner remains transparent');
-  assert.ok(pixels.some((v,i)=>i%4===0 && v!==0),'Artwork is present');
+  // Reconstruct scanlines before inspecting pixels: PNG row filters are reversible.
+  let prev=new Uint8Array(6600*4),nonzeroAlpha=false;
+  const paeth=(a,b,c)=>{const p=a+b-c,pa=Math.abs(p-a),pb=Math.abs(p-b),pc=Math.abs(p-c);return pa<=pb&&pa<=pc?a:pb<=pc?b:c;};
+  for(let y=0;y<11700;y++){
+    const start=y*(1+6600*4),type=pixels[start],row=pixels.subarray(start+1,start+1+6600*4);
+    assert.ok([0,1,2,4].includes(type));
+    for(let i=0;i<row.length;i++){
+      const a=i>=4?row[i-4]:0,b=prev[i],c=i>=4?prev[i-4]:0;
+      row[i]+=type===1?a:type===2?b:type===4?paeth(a,b,c):0;
+      if(i%4===3&&row[i])nonzeroAlpha=true;
+    }
+    if(y===0)assert.equal(row[3],0,'Film corner remains transparent');
+    prev=row;
+  }
+  assert.ok(nonzeroAlpha,'Artwork is present');
   // Make a lower-resolution ZIP only after checking the actual 300 PPI PNG.
   await page.setViewportSize({width:1100,height:900});
   await page.locator('#printerOptions').evaluate(el => el.open = true);

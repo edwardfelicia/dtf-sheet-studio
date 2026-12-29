@@ -4,6 +4,7 @@ import { DEFAULTS, optimize, preflight, sheetValid, fillRemaining } from './engi
 import { newProject, makeId, importArtwork, snapshotLocal, saveSnapshot, listLocal, openLocal, parseProject } from './storage.js';
 import { recordDiagnostic, setSaveState, watchServiceWorker } from './reliability.js';
 import { drawPlacement, exportPng, zipPngFiles, download } from './export.js';
+import { stageLocalDownload, releaseLocalDownload, pruneLocalDownloads, canPickFile, saveWithPicker, LARGE_FILE_BYTES } from './download-local.js';
 import { optimizeContours, validateContours, addContourExtras } from './shape-engine.js';
 import { setupBackgroundEditor } from './background-editor.js';
 
@@ -809,8 +810,13 @@ function clearPrepared() {
   state.prepared = null;
   if (previous) {
     // A browser may still be reading the URL after a real save click.
-    if (previous.saveRequested) setTimeout(() => URL.revokeObjectURL(previous.url), 60000);
-    else URL.revokeObjectURL(previous.url);
+    if(previous.saveRequested){
+      setTimeout(()=>URL.revokeObjectURL(previous.url),60000);
+      // Keep requested attachments until expiry for in-flight browser requests.
+    }else{
+      URL.revokeObjectURL(previous.url);
+      releaseLocalDownload(previous.local);
+    }
   }
   renderPrepared();
 }
@@ -820,22 +826,34 @@ function invalidatePrepared() {
 }
 function renderPrepared() {
   const ready = state.prepared;
-  const panel = $('preparedFile'), link = $('savePrepared');
-  panel.hidden = !ready || state.busy;
-  if (!ready) {
-    link.removeAttribute('href');
-    link.removeAttribute('download');
-    $('sharePrepared').hidden = true;
+  const panel=$('preparedFile'),link=$('savePrepared'),alternate=$('saveAlternate');
+  panel.hidden=!ready||state.busy;
+  if(!ready){
+    for(const a of [link,alternate]){a.removeAttribute('href');a.removeAttribute('download');}
+    alternate.hidden=true;$('pickPrepared').hidden=true;$('sharePrepared').hidden=true;
     return;
   }
-  $('preparedName').textContent = ready.name;
-  $('preparedSize').textContent = (ready.blob.size / (1024 * 1024)).toFixed(2) + ' MB · ' + ready.description;
-  link.href = ready.url;
-  link.download = ready.name;
-  link.textContent = ready.blob.type === 'application/zip' ? '↓ Save ZIP' : '↓ Save PNG';
-  $('sharePrepared').hidden = !ready.file;
+  $('preparedName').textContent=ready.name;
+  $('preparedSize').textContent=(ready.blob.size/(1024*1024)).toFixed(2)+' MB · '+ready.description;
+  const kind=ready.blob.type==='application/zip'?'ZIP':'PNG';
+  const local=ready.local&&ready.local.expires>Date.now()?ready.local:null;
+  const preferLocal=!!local&&ready.blob.size>=LARGE_FILE_BYTES;
+  link.href=preferLocal?local.url:ready.url;
+  if(preferLocal)link.removeAttribute('download');else link.download=ready.name;
+  link.textContent='↓ Save '+kind;
+  link.dataset.route=preferLocal?'attachment':'blob';
+  alternate.hidden=!local;
+  if(local){
+    alternate.href=preferLocal?ready.url:local.url;
+    if(preferLocal)alternate.download=ready.name;else alternate.removeAttribute('download');
+    alternate.dataset.route=preferLocal?'blob':'attachment';
+    alternate.textContent=preferLocal?'Try direct download instead':'Alternative download (large files)';
+  }else{alternate.removeAttribute('href');alternate.removeAttribute('download');}
+  $('pickPrepared').hidden=!canPickFile();
+  $('pickPrepared').disabled=ready.picking===true;
+  $('sharePrepared').hidden=!ready.file;
 }
-function prepareDownload(blob, name, description) {
+async function prepareDownload(blob, name, description) {
   let file = null;
   try {
     if (typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && typeof File === 'function') {
@@ -844,7 +862,47 @@ function prepareDownload(blob, name, description) {
     }
   } catch (_) { /* the normal Save link is always available */ }
   clearPrepared();
-  state.prepared = {blob, name, description, file, url: URL.createObjectURL(blob), saveRequested:false};
+  const ready={blob,name,description,file,url:URL.createObjectURL(blob),saveRequested:false,local:null,picking:false};
+  state.prepared=ready;
+  progress(true,100,'Preparing local download options…');
+  try{
+    const local=await stageLocalDownload(blob,name);
+    if(state.prepared!==ready){await releaseLocalDownload(local);return;}
+    ready.local=local;
+    recordDiagnostic(local?'attachment-ready':'attachment-unavailable');
+  }catch(error){recordDiagnostic('attachment-stage-failed',error);}
+  if(state.prepared!==ready)return;
+  $('preparedStatus').textContent=ready.local
+    ?(blob.size>=LARGE_FILE_BYTES?'File ready. Save uses the local large-file route. You can retry with the direct link.':'File ready. Save, use the alternative download, or share.')
+    :'File ready. Save or use another available option. Local attachment is unavailable in this browser session.';
+}
+function requestPreparedSave(event){
+  const ready=state.prepared,link=event.currentTarget;
+  if(!ready||state.busy){event.preventDefault();return;}
+  const route=link.dataset.route;
+  if(route==='attachment'&&(!ready.local||ready.local.expires<=Date.now())){
+    event.preventDefault();recordDiagnostic('attachment-expired');renderPrepared();
+    $('preparedStatus').textContent='Local attachment expired. Try the direct download, or prepare again.';
+    return;
+  }
+  ready.saveRequested=true;
+  recordDiagnostic(route==='attachment'?'attachment-save-requested':'blob-save-requested');
+  $('preparedStatus').textContent='Download requested. Check Downloads or Files. If nothing saves, try another available option.';
+}
+async function pickPrepared(){
+  const ready=state.prepared;
+  if(!ready||state.busy||ready.picking||!canPickFile())return;
+  ready.picking=true;$('pickPrepared').disabled=true;
+  recordDiagnostic('picker-save-requested');
+  try{
+    await saveWithPicker(ready.blob,ready.name);
+    recordDiagnostic('picker-save-complete');
+    if(state.prepared===ready)$('preparedStatus').textContent='File saved successfully to the location you selected.';
+  }catch(error){
+    if(error?.name!=='AbortError')recordDiagnostic('picker-save-failed',error);
+    if(state.prepared===ready)$('preparedStatus').textContent=error?.name==='AbortError'
+      ?'Saving cancelled. Your file is still ready.':'Could not save to the selected location. Try another download option.';
+  }finally{ready.picking=false;if(state.prepared===ready)renderPrepared();}
 }
 async function sharePrepared() {
   const ready = state.prepared;
@@ -904,16 +962,16 @@ async function exportSheets(all = false) {
       progress(true, 100, 'Packaging your sheets…');
       const zip = await zipPngFiles(files);
       if (version !== state.layoutVersion) throw Error('The layout changed; please prepare the files again');
-      prepareDownload(zip, 'DTF-' + plan.pageCount + '-sheets.zip', plan.pageCount + ' sheets · ' + dimensions);
+      await prepareDownload(zip, 'DTF-' + plan.pageCount + '-sheets.zip', plan.pageCount + ' sheets · ' + dimensions);
     } else {
       const blob = await exportPng(p, sheet, value =>
         progress(true, value, 'Creating transparent PNG…'));
       if (version !== state.layoutVersion || pageIndex !== state.page) throw Error('The layout changed; please prepare the file again');
-      prepareDownload(blob, 'DTF-sheet-' + (pageIndex + 1) + '-of-' + plan.pageCount +
+      await prepareDownload(blob, 'DTF-sheet-' + (pageIndex + 1) + '-of-' + plan.pageCount +
         '-' + shown(p.settings.sheetW, 'in') + 'x' + shown(p.settings.sheetH, 'in') +
         'in-' + dpi + 'PPI.png', dimensions);
     }
-    $('preparedStatus').textContent = 'File ready. Tap Save or Share. You can retry without preparing it again.';
+    // prepareDownload sets the status for the available routes.
   } catch (error) {
     recordDiagnostic('export-failed',error);
     toast('Could not prepare file: ' + (error.message || String(error)) +
@@ -1071,11 +1129,9 @@ function bind() {
   $('sheetCanvas').addEventListener('keydown', manualKeyDown);
   $('downloadPng').addEventListener('click', () => exportSheets(false));
   $('downloadZip').addEventListener('click', () => exportSheets(true));
-  $('savePrepared').addEventListener('click', event => {
-    if (!state.prepared || state.busy) { event.preventDefault(); return; }
-    state.prepared.saveRequested = true;
-    $('preparedStatus').textContent = 'Save requested. Check Downloads or Files. If it did not save, tap again or use Share.';
-  });
+  $('savePrepared').addEventListener('click',requestPreparedSave);
+  $('saveAlternate').addEventListener('click',requestPreparedSave);
+  $('pickPrepared').addEventListener('click',pickPrepared);
   $('sharePrepared').addEventListener('click', sharePrepared);
   $('dismissPrepared').addEventListener('click', clearPrepared);
   $('saveBackup').addEventListener('click', saveBackup);
@@ -1111,6 +1167,7 @@ function bind() {
 }
 async function init() {
   bind();
+  pruneLocalDownloads().catch(()=>{});
   try {
     const id=localStorage.getItem(STORE_KEY);
     if (id) {

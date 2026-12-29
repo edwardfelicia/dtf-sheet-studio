@@ -73,6 +73,41 @@ export function drawPlacement(ctx, p, img, pixelsPerInch, offsetY = 0) {
   }
   ctx.restore();
 }
+// PNG row filters are reversible: only the compressed bytes change.
+function paeth(a,b,c){
+  const p=a+b-c,pa=Math.abs(p-a),pb=Math.abs(p-b),pc=Math.abs(p-c);
+  return pa<=pb&&pa<=pc?a:pb<=pc?b:c;
+}
+const residualCost=n=>{n&=255;return Math.min(n,256-n);};
+export function filterPngStripe(raw,width,previous,scratch=new Uint8Array(width*4)){
+  const bytes=width*4,stride=bytes+1;
+  if(previous.length!==bytes||scratch.length!==bytes||raw.length%stride)
+    throw new RangeError('Invalid PNG row buffer.');
+  // Sample pixels to select a predictor, then encode only that predictor.
+  const step=Math.max(1,Math.floor(width/160))*4;
+  for(let offset=0;offset<raw.length;offset+=stride){
+    scratch.set(raw.subarray(offset+1,offset+stride));
+    let none=0,sub=0,up=0,pa=0;
+    for(let x=0;x<bytes;x+=step)for(let j=0;j<4;j++){
+      const i=x+j,v=scratch[i],a=i>=4?scratch[i-4]:0,b=previous[i],c=i>=4?previous[i-4]:0;
+      none+=residualCost(v);sub+=residualCost(v-a);up+=residualCost(v-b);pa+=residualCost(v-paeth(a,b,c));
+    }
+    let type=0,best=none;
+    if(sub<best){type=1;best=sub;}
+    if(up<best){type=2;best=up;}
+    if(pa<best)type=4;
+    raw[offset]=type;
+    if(type===1){
+      for(let i=4;i<bytes;i++)raw[offset+1+i]=scratch[i]-scratch[i-4];
+    }else if(type===2){
+      for(let i=0;i<bytes;i++)raw[offset+1+i]=scratch[i]-previous[i];
+    }else if(type===4){
+      for(let i=0;i<bytes;i++)raw[offset+1+i]=scratch[i]-paeth(i>=4?scratch[i-4]:0,previous[i],i>=4?previous[i-4]:0);
+    }
+    previous.set(scratch);
+  }
+  return raw;
+}
 export async function exportPng(project, page, onProgress = () => {}) {
   const settings = project.settings;
   const ppi = Number(settings.ppi);
@@ -99,6 +134,7 @@ export async function exportPng(project, page, onProgress = () => {}) {
   const tileWidth = Math.min(width, 4096);
   const canvas = document.createElement('canvas');
   const scanline = width * 4;
+  const previousRow=new Uint8Array(scanline),scratchRow=new Uint8Array(scanline);
   try {
     canvas.width = tileWidth; canvas.height = stripe;
     const ctx = canvas.getContext('2d', { willReadFrequently: true, alpha: true });
@@ -120,6 +156,7 @@ export async function exportPng(project, page, onProgress = () => {}) {
         for (let row = 0; row < rows; row++)
           raw.set(image.data.subarray(row * tileScan, (row + 1) * tileScan), row * (scanline + 1) + 1 + x * 4);
       }
+      filterPngStripe(raw,width,previousRow,scratchRow);
       await writer.write(raw);
       onProgress(Math.round((y + rows) / height * 100));
       if ((y / stripe) % 4 === 0) await new Promise(resolve => setTimeout(resolve, 0));

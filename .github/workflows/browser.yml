@@ -10,7 +10,7 @@ permissions:
 jobs:
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,6 +26,8 @@ jobs:
           sleep 2
       - name: Test upload, packing, ZIP, print export, mobile and units
         run: node tests/browser-smoke.mjs
+      - name: Verify local attachment route for a valid PNG over 100 MiB
+        run: node tests/large-download-smoke.mjs
       - name: Test unusual shapes and manual drag arrangement
         run: node tests/shape-smoke.mjs
       - name: Test automatic background removal and manual correction
