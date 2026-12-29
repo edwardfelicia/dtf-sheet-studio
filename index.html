@@ -18,6 +18,7 @@
 </head>
 <body>
 <div class="app">
+  <div id="releaseMarker" class="release-marker" aria-label="Installed app version"><span id="releaseVersion" data-shell-version="2.2.1">v2.2.1</span><small id="releaseState" hidden></small></div>
   <header class="header">
     <div class="brand-icon" aria-hidden="true">▦</div>
     <div>
@@ -151,10 +152,12 @@
         <a id="saveAlternate" class="secondary-button full-width" hidden>Alternative download</a>
         <button id="pickPrepared" type="button" class="secondary-button full-width" hidden>Save to selected folder</button>
         <button id="sharePrepared" type="button" class="secondary-button full-width" hidden>Share / Save to Files</button>
+        <p id="saveRouteStatus" class="hint"></p>
         <p id="preparedStatus" class="hint" role="status" aria-live="polite"></p>
         <button id="dismissPrepared" type="button" class="secondary-button full-width">Close ready file</button>
       </div>
       <p class="hint" id="downloadHint">Transparent PNG · 300 PPI. Confirm the printer accepts your chosen sheet size and format.</p>
+      <button id="reportDownloadProblem" type="button" class="secondary-button full-width download-help-button">Download not working? Copy report</button>
 
       <details class="options">
         <summary>Save or reopen this layout</summary>
@@ -178,10 +181,10 @@
         </div>
       </details>
       <details class="options" id="supportDetails">
-        <summary>App health &amp; support <span id="appVersion">v2.2.0</span></summary>
+        <summary>App health &amp; support <span id="appVersion">v2.2.1</span></summary>
         <div class="options-body">
           <p class="hint" id="appHealthStatus" role="status" aria-live="polite">Checking offline support…</p>
-          <p class="hint">Diagnostics are kept on this device for this session. They contain no artwork, filenames, project titles, or raw error messages. Nothing is sent automatically.</p>
+          <p class="hint">Diagnostics include the browser family, app/cache versions, print-file size, available save methods and observed errors. No artwork, filenames, project titles, download links or raw error messages are included. Nothing is sent automatically. Copy the report before closing this window.</p>
           <button id="copyDiagnostics" type="button" class="secondary-button full-width">Show / copy diagnostic report</button>
           <textarea id="diagnosticReport" class="diagnostic-report" rows="7" aria-label="Local diagnostic report" readonly hidden></textarea>
           <p id="diagnosticStatus" class="hint" role="status" aria-live="polite"></p>

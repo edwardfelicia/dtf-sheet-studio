@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFile} from 'node:fs/promises';
 import {checkpointRecord,snapshotLocal,newProject,parseProject,CHECKPOINT_LIMIT} from '../src/storage.js';
-import {diagnosticEvent,APP_VERSION} from '../src/reliability.js';
+import {diagnosticEvent,APP_VERSION,browserSummary} from '../src/reliability.js';
 test('stable autosave keeps previous distinct checkpoint and can omit it for quota',()=>{
   const p=newProject(),a=snapshotLocal(p);
   p.settings.ppi=150;
@@ -31,10 +31,18 @@ test('release marker, cache version and package version agree; runtime has no np
   const p=JSON.parse(pkg);
   assert.equal(p.version,APP_VERSION);
   assert.equal(Object.keys(p.dependencies||{}).length,0);
-  assert.ok(html.includes('v'+APP_VERSION));
+  assert.ok(html.includes('id="releaseVersion" data-shell-version="'+APP_VERSION+'">v'+APP_VERSION));
+  assert.ok(html.includes('id="appVersion">v'+APP_VERSION));
   assert.ok(html.includes("object-src 'none'"));
   assert.ok(sw.includes(APP_VERSION));
   assert.ok(sw.includes('key.startsWith(PREFIX)'));
   assert.ok(sw.includes('./src/reliability.js'));
   assert.ok(!sw.includes('self.skipWaiting()'));
+});
+
+test('browser summary keeps only coarse browser, OS and in-app categories',()=>{
+  assert.deepEqual(browserSummary('Mozilla/5.0 (Linux; Android 14; Device; wv) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36'),{os:'Android',family:'Chrome',major:131,embedded:'Android WebView'});
+  assert.deepEqual(browserSummary('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) Version/18.0 Mobile Safari/604.1'),{os:'iOS/iPadOS',family:'Safari',major:18,embedded:'Not detected'});
+  assert.equal(browserSummary('Mozilla/5.0 Android Chrome/129.0 FB_IAB').embedded,'In-app browser');
+  assert.doesNotMatch(JSON.stringify(browserSummary('Private device identifier')),/Private/);
 });

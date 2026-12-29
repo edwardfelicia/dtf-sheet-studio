@@ -23,23 +23,24 @@ export async function pruneLocalDownloads(now=Date.now()){
     if(!Number.isFinite(expires)||expires<=now)await cache.delete(key);
   }
 }
-async function supportingController(){
-  if(!('serviceWorker' in navigator)||!('caches' in globalThis))return null;
+async function supportingController(note){
+  if(!('caches' in globalThis)){note('attachment-cache-unavailable');return null;}
+  if(!('serviceWorker' in navigator)||!navigator.serviceWorker.controller){note('attachment-worker-missing');return null;}
   const controller=navigator.serviceWorker.controller;
-  if(!controller)return null;
   return new Promise(resolve=>{
     const channel=new MessageChannel();
     const finish=value=>{clearTimeout(timer);channel.port1.close();resolve(value);};
-    const timer=setTimeout(()=>finish(null),1200);
-    channel.port1.onmessage=event=>finish(event.data===protocol?controller:null);
-    try{controller.postMessage({type:protocol},[channel.port2]);}catch(_){finish(null);}
+    const fail=()=>{note('attachment-worker-unsupported');finish(null);};
+    const timer=setTimeout(fail,1200);
+    channel.port1.onmessage=event=>event.data===protocol?finish(controller):fail();
+    try{controller.postMessage({type:protocol},[channel.port2]);}catch(_){fail();}
   });
 }
-export async function stageLocalDownload(blob,name){
-  const controller=await supportingController();
+export async function stageLocalDownload(blob,name,note=()=>{}){
+  const controller=await supportingController(note);
   if(!controller)return null;
   const scope=(await navigator.serviceWorker.getRegistration())?.scope;
-  if(!scope)return null;
+  if(!scope){note('attachment-scope-missing');return null;}
   const token=Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('');
   const url=new URL(DOWNLOAD_PATH+token,scope).href;
   const expires=Date.now()+DOWNLOAD_TTL;
@@ -56,8 +57,20 @@ export async function stageLocalDownload(blob,name){
     write.then(()=>cache.delete(url)).catch(()=>{});
     throw error;
   }finally{clearTimeout(timer);}
-  if(navigator.serviceWorker.controller!==controller){await cache.delete(url);return null;}
+  if(navigator.serviceWorker.controller!==controller){note('attachment-controller-changed');await cache.delete(url);return null;}
   return {url,expires};
+}
+// A HEAD request verifies that the controlling worker can resolve this exact
+// local attachment and its length without reading the large file into memory.
+export async function probeLocalDownload(entry,bytes){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),5000);
+  try{
+    const response=await fetch(entry.url,{method:'HEAD',cache:'no-store',signal:controller.signal});
+    return response.ok&&Number(response.headers.get('Content-Length'))===bytes&&
+      response.headers.get('Content-Disposition')?.startsWith('attachment;')?'ok':'invalid';
+  }catch(_){return 'failed';}
+  finally{clearTimeout(timer);}
 }
 export async function releaseLocalDownload(entry){
   if(!entry)return;

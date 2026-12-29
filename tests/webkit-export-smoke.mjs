@@ -9,6 +9,8 @@ page.on('pageerror',e=>errors.push(e.message));
 page.on('dialog',dialog=>dialog.accept());
 try{
   await page.goto('http://127.0.0.1:4173/',{waitUntil:'networkidle'});
+  assert.match(await page.locator('#releaseVersion').innerText(),/^v\d+\.\d+\.\d+$/);
+  assert.equal(await page.locator('#releaseMarker').isVisible(),true);
   const data=await page.evaluate(()=>{
     const canvas=document.createElement('canvas');canvas.width=canvas.height=300;
     const ctx=canvas.getContext('2d');ctx.fillStyle='#335577';ctx.fillRect(10,10,280,280);

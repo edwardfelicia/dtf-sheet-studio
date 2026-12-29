@@ -10,7 +10,7 @@
 ## Large-file downloads
 - Prepare the file, then select Save. Local attachment is preferred for files at least 50 MiB when available. Try the alternate link or native folder picker if supported. Browser download requests do not prove completion; the picker reports success after its write stream finishes.
 - Attachment bytes are stored temporarily in an origin-local cache and never uploaded. Links expire after one hour; expired entries are removed on a subsequent visit or export. Closing an unused file removes its staged attachment. Storage eviction, browser restrictions or files above 512 MiB can disable this route; try one sheet at a time or a desktop. Do not clear site data to update the app.
-- Save the layout, close all DTF Layout windows, and reopen online to activate the waiting service-worker release. Check v2.2.0 or later in App health & support.
+- Save the layout, close all DTF Layout windows, and reopen online to activate the waiting service-worker release. Check the top-right version (v2.2.1 or later). Ask users who still cannot download to tap **Download not working? Copy report** before closing the app. Compare app, HTML shell and controlling service-worker versions; check coarse browser/OS, embedded browser, file size, available routes, attachment probe and response, error category, and user gesture. A local attachment response does not prove a file reached Downloads; an absent response is not conclusive evidence of blocking. No telemetry is transmitted automatically.
 
 ## Recover a layout
 - Step 3 → Save or reopen this layout → Save editable layout exports a portable JSON file. Keep important backups outside browser storage.

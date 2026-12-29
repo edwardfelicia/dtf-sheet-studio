@@ -42,6 +42,10 @@ A 22 × 39 inch sheet at 300 PPI is 6600 × 11700 pixels. PNG export uses memory
 
 Uploaded artwork is processed locally in the browser. The current layout is saved on the device using IndexedDB. **Clearing browser data can erase saved layouts**. Open **Save or reopen this layout** to download a portable JSON backup, then import it on another phone or computer. No cloud account is required.
 
+## Download troubleshooting
+
+The top-right corner displays the running app version, even while scrolling. If a download fails, tap **Download not working? Copy report** before closing the app. The report contains only coarse browser/OS, app/cache versions, print size and resolution, available save methods, and observed error categories; no private artwork, filenames, URLs or raw error messages. Send the copied text to support yourself. An ordinary browser download or local attachment response is not proof that the file was saved.
+
 ## Production support and recovery
 
 Step 3 includes **Recover a saved layout** and **App health & support**. Saved records and eligible previous checkpoints can be opened as copies. The health panel shows the app version, offline cache status, and a local diagnostic report that you may copy yourself. No automatic telemetry is sent. Important orders still need a portable JSON backup; browser storage can be cleared or evicted. For release operations, recovery limitations, monitoring, and rollback see [OPERATIONS.md](OPERATIONS.md) and [CHANGELOG.md](CHANGELOG.md).

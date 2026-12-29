@@ -2,9 +2,9 @@
 // Private, dependency-free, and deliberately limited to upload -> arrange -> export.
 import { DEFAULTS, optimize, preflight, sheetValid, fillRemaining } from './engine.js';
 import { newProject, makeId, importArtwork, snapshotLocal, saveSnapshot, listLocal, openLocal, parseProject } from './storage.js';
-import { recordDiagnostic, setSaveState, watchServiceWorker } from './reliability.js';
+import { recordDiagnostic, setSaveState, watchServiceWorker, startDownloadDiagnostics, updateDownloadDiagnostics, recordSaveAttempt } from './reliability.js';
 import { drawPlacement, exportPng, zipPngFiles, download } from './export.js';
-import { stageLocalDownload, releaseLocalDownload, pruneLocalDownloads, canPickFile, saveWithPicker, LARGE_FILE_BYTES } from './download-local.js';
+import { stageLocalDownload, probeLocalDownload, releaseLocalDownload, pruneLocalDownloads, canPickFile, saveWithPicker, LARGE_FILE_BYTES } from './download-local.js';
 import { optimizeContours, validateContours, addContourExtras } from './shape-engine.js';
 import { setupBackgroundEditor } from './background-editor.js';
 
@@ -852,26 +852,45 @@ function renderPrepared() {
   $('pickPrepared').hidden=!canPickFile();
   $('pickPrepared').disabled=ready.picking===true;
   $('sharePrepared').hidden=!ready.file;
+  $('saveRouteStatus').textContent='Save method: '+(preferLocal?'Local attachment':'Direct browser download')+
+    (local?' · Alternative available':' · Local attachment unavailable')+(ready.file?' · Share available':'');
+  updateDownloadDiagnostics({primaryRoute:preferLocal?'attachment':'blob',picker:canPickFile()});
 }
 async function prepareDownload(blob, name, description) {
-  let file = null;
-  try {
-    if (typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && typeof File === 'function') {
-      const candidate = new File([blob], name, { type: blob.type });
-      if (navigator.canShare({files:[candidate]})) file = candidate;
+  let file=null,share='unsupported';
+  try{
+    if(typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&typeof File==='function'){
+      const candidate=new File([blob],name,{type:blob.type});
+      if(navigator.canShare({files:[candidate]})){file=candidate;share='available';}
+      else share='rejected';
     }
-  } catch (_) { /* the normal Save link is always available */ }
+  }catch(error){share='error';recordDiagnostic('share-unavailable',error);}
+  if(share!=='available'&&share!=='error')recordDiagnostic('share-unavailable');
+  updateDownloadDiagnostics({fileBytes:blob.size,share,picker:canPickFile()});
   clearPrepared();
-  const ready={blob,name,description,file,url:URL.createObjectURL(blob),saveRequested:false,local:null,picking:false};
+  const ready={blob,name,description,file,url:URL.createObjectURL(blob),saveRequested:false,local:null,picking:false,attempt:0,attachmentPending:false};
   state.prepared=ready;
   progress(true,100,'Preparing local download options…');
   try{
-    const local=await stageLocalDownload(blob,name);
+    const local=await stageLocalDownload(blob,name,recordDiagnostic);
     if(state.prepared!==ready){await releaseLocalDownload(local);return;}
     ready.local=local;
+    updateDownloadDiagnostics({attachment:local?'ready':'unavailable'});
     recordDiagnostic(local?'attachment-ready':'attachment-unavailable');
-  }catch(error){recordDiagnostic('attachment-stage-failed',error);}
+    if(local){
+      const probe=await probeLocalDownload(local,blob.size);
+      if(state.prepared!==ready){await releaseLocalDownload(local);return;}
+      updateDownloadDiagnostics({probe});
+      recordDiagnostic('attachment-probe-'+probe);
+      if(probe==='invalid'){
+        ready.local=null;await releaseLocalDownload(local);
+        updateDownloadDiagnostics({attachment:'error'});
+      }
+    }
+  }catch(error){updateDownloadDiagnostics({attachment:'error'});recordDiagnostic('attachment-stage-failed',error);}
   if(state.prepared!==ready)return;
+  updateDownloadDiagnostics({lastOutcome:'ready'});
+  recordDiagnostic('export-ready');
   $('preparedStatus').textContent=ready.local
     ?(blob.size>=LARGE_FILE_BYTES?'File ready. Save uses the local large-file route. You can retry with the direct link.':'File ready. Save, use the alternative download, or share.')
     :'File ready. Save or use another available option. Local attachment is unavailable in this browser session.';
@@ -881,39 +900,69 @@ function requestPreparedSave(event){
   if(!ready||state.busy){event.preventDefault();return;}
   const route=link.dataset.route;
   if(route==='attachment'&&(!ready.local||ready.local.expires<=Date.now())){
-    event.preventDefault();recordDiagnostic('attachment-expired');renderPrepared();
+    event.preventDefault();recordDiagnostic('attachment-expired');updateDownloadDiagnostics({attachment:'expired',lastOutcome:'error'});renderPrepared();
     $('preparedStatus').textContent='Local attachment expired. Try the direct download, or prepare again.';
     return;
   }
   ready.saveRequested=true;
+  const attempt=++ready.attempt;
+  ready.attachmentPending=route==='attachment';
+  recordSaveAttempt(route,event);
   recordDiagnostic(route==='attachment'?'attachment-save-requested':'blob-save-requested');
   $('preparedStatus').textContent='Download requested. Check Downloads or Files. If nothing saves, try another available option.';
+  if(route==='attachment')setTimeout(()=>{
+    if(state.prepared!==ready||ready.attempt!==attempt||!ready.attachmentPending)return;
+    ready.attachmentPending=false;
+    recordDiagnostic('attachment-response-not-observed');
+    updateDownloadDiagnostics({lastOutcome:'not-observed'});
+    $('preparedStatus').textContent='No local attachment response was observed. The browser may have handled or blocked it. Check Downloads, try direct download, or copy a report.';
+  },8000);
 }
-async function pickPrepared(){
+function observeAttachment(event){
+  const ready=state.prepared,message=event.data;
+  if(!ready?.local||!ready.attachmentPending||message?.type!=='DTF_ATTACHMENT_RESULT_V1'||
+     event.source!==navigator.serviceWorker.controller||message.token!==new URL(ready.local.url).pathname.split('/').pop())return;
+  ready.attachmentPending=false;
+  const ok=message.status===200;
+  recordDiagnostic(ok?'attachment-response-issued':'attachment-response-error');
+  updateDownloadDiagnostics({lastOutcome:ok?'response-issued':'response-error',responseStatus:message.status});
+  $('preparedStatus').textContent=ok
+    ?'Local attachment served to the browser. Check Downloads or Files; the app cannot confirm that the phone saved it.'
+    :'Local attachment was unavailable. Try direct download or copy a report.';
+}
+async function pickPrepared(event){
   const ready=state.prepared;
   if(!ready||state.busy||ready.picking||!canPickFile())return;
   ready.picking=true;$('pickPrepared').disabled=true;
+  ready.attempt++;ready.attachmentPending=false;
+  recordSaveAttempt('picker',event);
   recordDiagnostic('picker-save-requested');
   try{
     await saveWithPicker(ready.blob,ready.name);
     recordDiagnostic('picker-save-complete');
+    if(state.prepared===ready)updateDownloadDiagnostics({lastOutcome:'write-complete'});
     if(state.prepared===ready)$('preparedStatus').textContent='File saved successfully to the location you selected.';
   }catch(error){
-    if(error?.name!=='AbortError')recordDiagnostic('picker-save-failed',error);
+    recordDiagnostic(error?.name==='AbortError'?'picker-save-cancelled':'picker-save-failed',error);
+    if(state.prepared===ready)updateDownloadDiagnostics({lastOutcome:error?.name==='AbortError'?'cancelled':'error'});
     if(state.prepared===ready)$('preparedStatus').textContent=error?.name==='AbortError'
       ?'Saving cancelled. Your file is still ready.':'Could not save to the selected location. Try another download option.';
   }finally{ready.picking=false;if(state.prepared===ready)renderPrepared();}
 }
-async function sharePrepared() {
+async function sharePrepared(event) {
   const ready = state.prepared;
   if (!ready?.file || state.busy) return;
+  ready.attempt++;ready.attachmentPending=false;
+  recordSaveAttempt('share',event);recordDiagnostic('share-requested');
   try {
     // Call from the actual button click, before any asynchronous work.
     await navigator.share({files:[ready.file], title:ready.name});
-    if (state.prepared === ready) $('preparedStatus').textContent = 'Share action completed. Check your chosen destination.';
+    recordDiagnostic('share-complete');
+    if(state.prepared===ready){updateDownloadDiagnostics({lastOutcome:'share-complete'});$('preparedStatus').textContent='Share action completed. Check your chosen destination.';}
   } catch (error) {
-    if (error?.name !== 'AbortError') recordDiagnostic('share-failed',error);
+    recordDiagnostic(error?.name==='AbortError'?'share-cancelled':'share-failed',error);
     if (state.prepared !== ready) return;
+    updateDownloadDiagnostics({lastOutcome:error?.name==='AbortError'?'cancelled':'error'});
     $('preparedStatus').textContent = error.name === 'AbortError'
       ? 'Sharing cancelled. Your file is still ready.'
       : 'Sharing was unavailable. Use Save PNG / ZIP instead; your file is still ready.';
@@ -928,14 +977,18 @@ function progress(active, percent = 0, title = 'Preparing print file…') {
 async function exportSheets(all = false) {
   const plan = currentPlan();
   if (state.busy || !plan?.pages.length) return;
+  const settings=state.project.settings;
+  startDownloadDiagnostics({format:all?'ZIP':'PNG',ppi:Number(settings.ppi),
+    widthPx:Math.round(settings.sheetW*settings.ppi),heightPx:Math.round(settings.sheetH*settings.ppi),
+    sheetCount:all?plan.pageCount:1});
   const problems = currentProblems();
-  if (problems.blockers.length) { toast('Please fix the layout issues before downloading.', true); return; }
+  if(problems.blockers.length){recordDiagnostic('export-blocked');updateDownloadDiagnostics({lastOutcome:'blocked'});toast('Please fix the layout issues before downloading.',true);return;}
   if (problems.warnings.length) {
     const short = problems.warnings.slice(0, 3).join('\n');
     if (!confirm('Please check these artwork issues:\n\n' + short +
-      '\n\nContinue downloading?')) return;
+      '\n\nContinue downloading?')) {recordDiagnostic('export-cancelled');updateDownloadDiagnostics({lastOutcome:'cancelled'});return;}
   }
-  if (all && plan.pageCount > 50) { toast('Please download each sheet separately.', true);return; }
+  if (all && plan.pageCount > 50) {recordDiagnostic('export-blocked');updateDownloadDiagnostics({lastOutcome:'blocked'});toast('Please download each sheet separately.', true);return; }
   // Freeze any pending background contour refinement to the layout the user saw.
   clearTimeout(state.shapeTimer);
   ++state.generation;
@@ -974,6 +1027,7 @@ async function exportSheets(all = false) {
     // prepareDownload sets the status for the available routes.
   } catch (error) {
     recordDiagnostic('export-failed',error);
+    updateDownloadDiagnostics({lastOutcome:'error'});
     toast('Could not prepare file: ' + (error.message || String(error)) +
       '. Try Chrome or a PC if the print file is too large.', true);
   } finally {
@@ -986,6 +1040,7 @@ async function exportSheets(all = false) {
 function saveBackup() {
   const data = JSON.stringify(state.project);
   const blob = new Blob([data], { type: 'application/json' });
+  recordDiagnostic('backup-save-requested');
   download(blob, 'DTF-editable-layout.json');
   toast('Editable layout download requested. Check your browser downloads.');
 }
@@ -1132,6 +1187,7 @@ function bind() {
   $('savePrepared').addEventListener('click',requestPreparedSave);
   $('saveAlternate').addEventListener('click',requestPreparedSave);
   $('pickPrepared').addEventListener('click',pickPrepared);
+  navigator.serviceWorker?.addEventListener('message',observeAttachment);
   $('sharePrepared').addEventListener('click', sharePrepared);
   $('dismissPrepared').addEventListener('click', clearPrepared);
   $('saveBackup').addEventListener('click', saveBackup);

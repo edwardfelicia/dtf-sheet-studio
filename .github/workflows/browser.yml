@@ -40,6 +40,8 @@ jobs:
         run: node tests/install-smoke.mjs
       - name: Test local recovery, diagnostics and offline cache isolation
         run: node tests/reliability-smoke.mjs
+      - name: Test screenshot-visible version and download failure diagnostics
+        run: node tests/download-diagnostics-smoke.mjs
       - name: Upload interface screenshots for QA
         if: always()
         uses: actions/upload-artifact@v4
@@ -56,6 +58,7 @@ jobs:
             test-pan-mobile.png
             test-install-android.png
             test-install-iphone.png
+            test-version-mobile.png
           if-no-files-found: ignore
   webkit:
     runs-on: ubuntu-latest

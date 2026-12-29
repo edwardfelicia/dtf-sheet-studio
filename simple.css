@@ -13,6 +13,12 @@ p{color:var(--muted)}a{color:#b6a6ff}
 .app{max-width:1090px;padding:16px;margin:0 auto 28px}
 .header{display:flex;gap:12px;align-items:center;padding:9px 0 19px}
 .header p{font-size:13px;margin-top:4px}
+.header{padding-right:94px}
+.release-marker{position:fixed;top:max(8px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right),calc((100vw - 1058px)/2));z-index:35;display:grid;justify-items:center;gap:2px;pointer-events:none;background:#172639;border:1px solid #7391b6;border-radius:9px;padding:6px 10px;color:#f3f6fd;font-size:13px;font-weight:800;line-height:1.15;box-shadow:0 2px 8px #0005;font-variant-numeric:tabular-nums}
+.release-marker small{font-size:10px;max-width:90px;color:#ffe0ad;line-height:1.2;text-align:center}
+.release-marker small[hidden]{display:none!important}
+.download-help-button{margin-top:10px}
+@media(max-width:840px){.header{padding-right:88px}.release-marker{right:max(12px,env(safe-area-inset-right))}}
 .brand-icon{flex:0 0 46px;width:46px;height:46px;border-radius:13px;display:grid;place-items:center;
  background:linear-gradient(145deg,#7c62f4,#31bd9a);font-size:29px;font-weight:bold;color:#fff}
 .main{display:grid;grid-template-columns:340px minmax(0,1fr);gap:14px;align-items:start}
@@ -99,7 +105,7 @@ footer{text-align:center;color:#8497af;font-size:11px;padding:22px 12px}
  .app{max-width:600px;padding:12px}
  .main{display:flex;flex-direction:column;gap:13px}
  .panel{width:100%;padding:15px}
- .header{padding:4px 0 17px}
+ .header{padding:4px 88px 17px 0}
  .header h1{font-size:22px}
  .brand-icon{width:42px;height:42px;flex-basis:42px}
  .sheet-area{padding:10px;min-height:320px}

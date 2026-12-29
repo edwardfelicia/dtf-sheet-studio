@@ -1,6 +1,7 @@
 // Coherent, versioned app shell. Never delete unrelated apps or AI model caches.
 const PREFIX='dtf-sheet-studio-phone-install-';
-const CACHE=PREFIX+'v14-2.2.0';
+const APP_VERSION='2.2.1';
+const CACHE=PREFIX+'v15-2.2.1';
 const DOWNLOAD_CACHE='dtf-sheet-studio-local-download-v1';
 const DOWNLOAD_PATH=new URL('__dtf-local-download/',self.registration.scope).pathname;
 const DOWNLOAD_PROTOCOL='DTF_LOCAL_DOWNLOAD_V1';
@@ -27,6 +28,7 @@ self.addEventListener('activate',event=>{
 });
 self.addEventListener('message',event=>{
   if(event.data?.type===DOWNLOAD_PROTOCOL&&event.ports[0])event.ports[0].postMessage(DOWNLOAD_PROTOCOL);
+  if(event.data?.type==='DTF_RELEASE_INFO_V1'&&event.ports[0])event.ports[0].postMessage({version:APP_VERSION});
 });
 async function localAttachment(request,url){
   // Never send this synthetic route to the network when controlled.
@@ -46,10 +48,26 @@ async function localAttachment(request,url){
     return response;
   }catch(_){return missing();}
 }
+async function notifyAttachment(event,url,response){
+  if(event.request.method!=='GET')return;
+  const token=url.pathname.slice(DOWNLOAD_PATH.length);
+  if(!/^[a-f0-9]{48}$/.test(token))return;
+  // A navigation download may not have a clientId. Only controlled app
+  // windows in this scope receive the transient token; the UI matches it
+  // against its own prepared file and never includes it in a copied report.
+  const clients=await self.clients.matchAll({type:'window'});
+  for(const client of clients){
+    if(client.url.startsWith(self.registration.scope))
+      client.postMessage({type:'DTF_ATTACHMENT_RESULT_V1',token,status:response.status});
+  }
+}
 self.addEventListener('fetch',event=>{
   const url=new URL(event.request.url);
   if(url.origin===self.location.origin&&url.pathname.startsWith(DOWNLOAD_PATH)){
-    event.respondWith(localAttachment(event.request,url));return;
+    const result=localAttachment(event.request,url);
+    event.respondWith(result);
+    event.waitUntil(result.then(response=>notifyAttachment(event,url,response)).catch(()=>{}));
+    return;
   }
   if(event.request.method!=='GET')return;
   if(url.protocol!=='https:'&&url.protocol!=='http:')return;

@@ -1,5 +1,10 @@
 # DTF Layout changelog
 
+## 2.2.1 — 2026-12-29
+- Fixed top-right version indicator visible while scrolling; waiting-update indicator and cache version in support reports.
+- One-tap download problem report: coarse browser/OS and embedded-browser detection, file size, resolution, available save methods, attachment HEAD probe, observed response, native picker/share errors, and user-gesture status. No artwork, URLs, filenames or raw errors are collected or uploaded.
+- Reports distinguish an observed local attachment response from a confirmed native file write.
+
 ## 2.2.0 — 2026-12-29
 - Local HTTP-style attachment download for PNG and ZIP files; preferred for files at least 50 MiB when available, with direct fallback.
 - Native file picker writes the prepared file to a chosen folder on compatible browsers.
